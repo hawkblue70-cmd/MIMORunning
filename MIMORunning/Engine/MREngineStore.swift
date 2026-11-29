@@ -752,6 +752,16 @@ final class MREngineStore: ObservableObject {
 
         phys = mrPhysiology(runs: fetched, restingHRSamples: rhr,
                             dateOfBirth: dob, sex: sex, asOf: now)
+        // 러닝 유형 분류(이지 판정)가 아침과 같은 이지 상한을 쓰게 저장 — 값이 2bpm 넘게 바뀌면(처음 저장 포함)
+        // 유형 캐시 재분류 플래그를 내려 다음 새로고침에 다시 분류한다(2026-11-29)
+        if let lt1 = phys.lt1HR?.value {
+            let cap = Int(lt1.rounded())
+            let old = WorkoutTypeClassifier.storedEasyCapHR
+            UserDefaults.standard.set(cap, forKey: WorkoutTypeClassifier.easyCapKey)
+            if old == nil || abs((old ?? 0) - cap) >= 2 {
+                UserDefaults.standard.set(false, forKey: HealthKitManager.workoutTypeCacheKey + ".ready")
+            }
+        }
         heat = mrFitHeatModel(runs: fetched)
         heatHR = mrFitHeatHRModel(runs: fetched, asOf: now)
         // mrFitHRPaceModel 내부 #if DEBUG 에서 회귀 통계(n·구간별 실측·R²)가 출력된다.

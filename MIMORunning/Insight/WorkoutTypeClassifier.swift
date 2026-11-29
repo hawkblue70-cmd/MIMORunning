@@ -40,6 +40,12 @@ struct WorkoutTypeClassifier {
            isStructuredTempo(splits: splits, base: base)                   { return .tempo       }
         // 쉬운 강도라도 롱런 거리면 LSD — 길게·천천히·고르게. 거리를 보기 전에 이지런으로 끝나
         // 평소 2.2배 19.6km(Zone 2 63%)가 "편안한 페이스로 회복하는 러닝"이 됐다(2026-10-16)
+        // 평균 심박이 이지 상한(LT1) 아래면 이지런 — 존(공식)으로는 Zone 3가 50%라 빠져, 아침 "이지 8.5km" 제안대로 6'42"·138로 뛴
+        // 9.01km가 "롱런 · 장거리 완주"가 됐다(2026-11-29, 그 주 롱런 14.03km는 이미 끝남). 총평·아침과 같은 기준.
+        // 12km 이상 롱런 거리만 LSD — 평소의 1.2배 남짓(9km)을 LSD라 부르면 '롱런'과 같은 어긋남이 남는다.
+        if isEasyByCap(activity) {
+            return (isLongRun(activity: activity, base: base) && activity.distance >= 12_000) ? .lsd : .easy
+        }
         if isEasy(activity: activity, base: base, hrZones: hrZones) {
             return isLongRun(activity: activity, base: base) ? .lsd : .easy
         }
@@ -300,6 +306,18 @@ struct WorkoutTypeClassifier {
     /// ⚠ 예전에는 "기준선보다 빠르면 이지런 아님" 보조 조건이 있었다. 체력이 올라 같은 쉬운 심박으로
     ///   더 빨리 뛴 날(존1~2 77%·강도 입력 '쉬움')이 템포런이 됐다 — 좋아진 몸을 "세게 뛰었다"로 읽은 것(2026-09-24).
     /// Fallback (no hrZones): pace ≥ 15% slower than baseline.
+    /// 이지 상한(LT1) — 엔진이 계산해 저장한 값(아침 "이지는 심박 N 아래"와 같은 수). 없으면 nil.
+    static let easyCapKey = "mimo.easyCapHR.v1"
+    static var storedEasyCapHR: Int? {
+        let v = UserDefaults.standard.integer(forKey: easyCapKey)
+        return v > 0 ? v : nil
+    }
+
+    static func isEasyByCap(_ activity: Activity) -> Bool {
+        guard let cap = storedEasyCapHR, let hr = activity.avgHeartRate else { return false }
+        return hr < cap
+    }
+
     private static func isEasy(activity: Activity, base: Baseline, hrZones: [HRZoneData]?) -> Bool {
         if let zones = hrZones, !zones.isEmpty {
             let zone12 = zones.filter { $0.id <= 2 }.map(\.fraction).reduce(0, +)
@@ -387,7 +405,13 @@ struct WorkoutTypeClassifier {
             return (.interval, "플랜 인터벌 \(workCount)회")
         }
 
-        // 2. 이지런 — 심박 1차, 페이스 폴백
+        // 2. 이지런 — 이지 상한(LT1) 0차, 심박 존 1차, 페이스 폴백
+        if isEasyByCap(activity), let cap = storedEasyCapHR, let hr = activity.avgHeartRate {
+            if isLongRun(activity: activity, base: base), activity.distance >= 12_000 {
+                return (.lsd, "LSD(이지 상한): 평균 \(hr) < \(cap) + 롱런 거리 12km↑ · \(baseStr)")
+            }
+            return (.easy, "이지(이지 상한): 평균 \(hr) < \(cap) · \(baseStr)")
+        }
         if let zones = hrZones, !zones.isEmpty {
             let zone12 = zones.filter { $0.id <= 2 }.map(\.fraction).reduce(0, +)
             let pct = Int((zone12 * 100).rounded())
