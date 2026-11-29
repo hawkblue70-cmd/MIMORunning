@@ -170,6 +170,17 @@ final class WorkoutTypeBaselineTests: XCTestCase {
 
     // MARK: - classify (기준선이 판정에 반영되는지)
 
+    /// 롱런 = 그 주 가장 긴 러닝 — 같은 주에 앞서 더 길게 뛰었으면 롱런·LSD가 아니다(2026-11-29: 14.03km 뒤 9.01km)
+    func testLongRunOnlyWhenLongestOfWeekSoFar() {
+        // anchor 9/6(일). 4주 평소 7km. 오늘 9.5km 느린 페이스 → 평소 1.2배↑ 롱런
+        let hist = (1...6).map { run(daysAgo: $0 * 5, km: 7, pace: 400) }
+        let today = run(daysAgo: 0, km: 9.5, pace: 405)
+        XCTAssertEqual(WorkoutTypeClassifier.classify(activity: today, history: hist, splits: flatSplits(count: 9, pace: 405)), .longRun)
+        // 같은 주 금요일(9/4)에 14km를 이미 뛰었으면 오늘은 롱런이 아니다
+        let withLonger = hist + [run(daysAgo: 2, km: 14, pace: 400)]
+        XCTAssertNotEqual(WorkoutTypeClassifier.classify(activity: today, history: withLonger, splits: flatSplits(count: 9, pace: 405)), .longRun)
+    }
+
     func testTenKmIsLongRunAgainstMedianDespitePriorLongRuns() {
         // 4주: 6km×5, 18km×2 → 평균 9.4km(×1.2=11.3 → 10km 탈락), 중앙값 6km(×1.2=7.2 → 10km 롱런)
         var hist = (1...5).map { run(daysAgo: $0 * 4, km: 6, pace: 400) }

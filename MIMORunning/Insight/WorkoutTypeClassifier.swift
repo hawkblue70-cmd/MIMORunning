@@ -42,9 +42,9 @@ struct WorkoutTypeClassifier {
         // 평소 2.2배 19.6km(Zone 2 63%)가 "편안한 페이스로 회복하는 러닝"이 됐다(2026-10-16)
         // 평균 심박이 이지 상한(LT1) 아래면 이지런 — 존(공식)으로는 Zone 3가 50%라 빠져, 아침 "이지 8.5km" 제안대로 6'42"·138로 뛴
         // 9.01km가 "롱런 · 장거리 완주"가 됐다(2026-11-29, 그 주 롱런 14.03km는 이미 끝남). 총평·아침과 같은 기준.
-        // 12km 이상 롱런 거리만 LSD — 평소의 1.2배 남짓(9km)을 LSD라 부르면 '롱런'과 같은 어긋남이 남는다.
+        // 이지 강도 + 롱런(그 주 가장 긴 러닝, 평소 1.2배↑)이면 LSD — 기존 v13 규칙과 같다
         if isEasyByCap(activity) {
-            return (isLongRun(activity: activity, base: base) && activity.distance >= 12_000) ? .lsd : .easy
+            return isLongRun(activity: activity, base: base) ? .lsd : .easy
         }
         if isEasy(activity: activity, base: base, hrZones: hrZones) {
             return isLongRun(activity: activity, base: base) ? .lsd : .easy
@@ -67,6 +67,8 @@ struct WorkoutTypeClassifier {
         let todayPace: Double?
         /// 거리 기준선 (m). nil = 직전 4주 3회 미만 → 12km 절대 폴백.
         let distance: Double?
+        /// 같은 주(월요일 시작)에 이 러닝보다 앞서 더 길게 뛴 러닝이 있는가 — 있으면 롱런·LSD가 아니다(롱런 = 그 주 가장 긴 러닝)
+        var longerEarlierThisWeek: Bool = false
         /// 로그용 — 페이스 기준선 표본 수와 창
         let paceSampleCount: Int
         let paceWindowLabel: String
@@ -79,6 +81,14 @@ struct WorkoutTypeClassifier {
             todayPace = WorkoutTypeClassifier.refPace(activity, heat: heat)
             distance = WorkoutTypeClassifier.baselineDistance(activity: activity, recentRuns: recentRuns)
             heatApplied = (heat?.ok ?? false) && activity.temperatureC != nil
+            var cal = Calendar(identifier: .gregorian)
+            cal.firstWeekday = 2
+            cal.timeZone = .current
+            if let week = cal.dateInterval(of: .weekOfYear, for: activity.date) {
+                longerEarlierThisWeek = recentRuns.contains {
+                    $0.date >= week.start && $0.date < activity.date && $0.distance > activity.distance
+                }
+            }
         }
     }
 
@@ -275,7 +285,8 @@ struct WorkoutTypeClassifier {
     /// 거리주라, 이지 페이스(6'31")와 같은 6'29" 13.6km가 "거리주 · 기록을 쓴 거리주"가 됐다(2026-10-30, 사용자 결정).
     static let distanceRunPaceFrac = 1.00
     private static func isDistanceRun(activity: Activity, base: Baseline) -> Bool {
-        guard isLongRun(activity: activity, base: base) else { return false }
+        // 거리주는 거리·페이스로만 — '그 주 가장 긴 러닝' 조건은 롱런·LSD에만(롱런 = 주에 한 번)
+        guard isLongDistance(activity: activity, base: base) else { return false }
         guard let pace = base.todayPace, let med = base.pace else { return false }
         return pace <= med * distanceRunPaceFrac
     }
@@ -296,6 +307,12 @@ struct WorkoutTypeClassifier {
 
     /// ≥ 8 km AND > 120% of 4-week median distance (or ≥ 12 km with no history)
     private static func isLongRun(activity: Activity, base: Baseline) -> Bool {
+        // 롱런은 그 주 가장 긴 러닝 — 같은 주에 이미 더 길게 뛰었으면 아니다(2026-11-29: 14.03km 롱런 뒤 9.01km가 또 롱런)
+        !base.longerEarlierThisWeek && isLongDistance(activity: activity, base: base)
+    }
+
+    /// 거리만 — 8km 이상이고 4주 중앙값의 1.2배 초과(기록이 없으면 12km 이상)
+    private static func isLongDistance(activity: Activity, base: Baseline) -> Bool {
         guard activity.distance >= 8000 else { return false }
         guard let med = base.distance else { return activity.distance >= 12000 }
         return activity.distance > med * 1.20
@@ -407,8 +424,8 @@ struct WorkoutTypeClassifier {
 
         // 2. 이지런 — 이지 상한(LT1) 0차, 심박 존 1차, 페이스 폴백
         if isEasyByCap(activity), let cap = storedEasyCapHR, let hr = activity.avgHeartRate {
-            if isLongRun(activity: activity, base: base), activity.distance >= 12_000 {
-                return (.lsd, "LSD(이지 상한): 평균 \(hr) < \(cap) + 롱런 거리 12km↑ · \(baseStr)")
+            if isLongRun(activity: activity, base: base) {
+                return (.lsd, "LSD(이지 상한): 평균 \(hr) < \(cap) + 롱런 거리 · \(baseStr)")
             }
             return (.easy, "이지(이지 상한): 평균 \(hr) < \(cap) · \(baseStr)")
         }
@@ -445,12 +462,14 @@ struct WorkoutTypeClassifier {
         // 롱런 여부 (4·5·6 공용) — 4주 거리 중앙값 × 1.20
         let medKm = base.distance.map { $0 / 1000 }
         let isLong: Bool = {
-            guard activity.distance >= 8000 else { return false }
+            guard activity.distance >= 8000, !base.longerEarlierThisWeek else { return false }
             if let m = base.distance { return activity.distance > m * 1.20 }
             return activity.distance >= 12000
         }()
         if !isLong {
-            if activity.distance < 8000 {
+            if base.longerEarlierThisWeek, activity.distance >= 8000 {
+                notes.append("롱런탈락: 같은 주에 더 긴 러닝 있음")
+            } else if activity.distance < 8000 {
                 notes.append("롱런탈락: \(String(format: "%.1f", distKm))km < 8km")
             } else if let m = medKm {
                 notes.append("롱런탈락: \(String(format: "%.1f", distKm))km ≤ 4주중앙 \(String(format: "%.1f", m))km × 1.20 = \(String(format: "%.1f", m * 1.20))km")
@@ -459,14 +478,15 @@ struct WorkoutTypeClassifier {
             }
         }
 
-        // 4. 거리주
-        if isLong, let pace = myPace, let m = med {
+        // 4. 거리주 — 거리만(그 주 가장 긴 러닝 조건 없음)
+        let isLongDist = isLongDistance(activity: activity, base: base)
+        if isLongDist, let pace = myPace, let m = med {
             let thr = m * distanceRunPaceFrac
             if pace <= thr {
                 return (.distanceRun, "거리주: \(pf(pace)) ≤ 기준\(pf(m))=\(pf(thr)) · \(baseStr)")
             }
             notes.append("거리주탈락: \(pf(pace)) > 기준\(pf(m))")
-        } else if isLong {
+        } else if isLongDist {
             notes.append("거리주탈락: 기준선 없음")
         }
 
