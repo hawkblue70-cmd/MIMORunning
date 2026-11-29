@@ -399,7 +399,11 @@ class HealthKitManager {
             logWorkoutTypeCacheStats()
             #endif
             // 유형 캐시 버전이 올라간 뒤 처음 실행 → 8주를 스플릿 포함으로 즉시 재분류
-            if !UserDefaults.standard.bool(forKey: Self.workoutTypeReadyKey) {
+            // 재분류가 끝났어도 그때 쓴 이지 상한이 지금 상한과 다르면(처음 저장 포함) 다시 — 2bpm 미만 흔들림은 무시
+            let capNow = WorkoutTypeClassifier.storedEasyCapHR ?? 0
+            let capUsed = UserDefaults.standard.integer(forKey: Self.workoutTypeCapUsedKey)
+            let capStale = (capNow == 0) != (capUsed == 0) || abs(capNow - capUsed) >= 2
+            if !UserDefaults.standard.bool(forKey: Self.workoutTypeReadyKey) || capStale {
                 isWorkoutTypeReclassifying = true
                 workoutTypeBackfillTask?.cancel()
                 workoutTypeBackfillTask = Task { await self.backfillWorkoutTypes(weeks: 8, forceReclassify: true) }
@@ -770,6 +774,8 @@ class HealthKitManager {
     // MARK: - Detail (on demand)
 
     static let workoutTypeCacheKey  = "mimo.workoutTypeCache.v18"  // v18: 평균 심박 < 이지 상한(LT1)이면 이지런(12km↑ 롱런 거리는 LSD) → 전량 재분류 · v17: 몸 풀기→빠른 본 구간→마무리 구성이면 템포(MRStructuredSession) → 전량 재분류 · v16: 거리주 = 평소 페이스 이상으로 빠를 때만(1.10배 → 1.00배) → 전량 재분류 · v15: 빌드업에 본인 평소 페이스 기준(몸 풀기 출발 km 제외·끝 1/3이 평소보다 3%↑ 빠름) → 전량 재분류 · v14: 추세선 빌드업에 끝단계 1%↑ 조건(몸 풀기+평탄+스퍼트 제외) → 전량 재분류 · v13: 쉬운 강도 + 롱런 거리 → LSD(이지런보다 먼저 거리 확인) → 전량 재분류 · v12: 빌드업 3등분 고르게(2/2/4 → 3/2/3) → 전량 재분류 · v11: 빌드업 강화(양 끝 km 제외·단계 1.5%·추세 4%) → 전량 재분류 · v10: 이지런 심박 우선(존1~2 ≥65%면 페이스 무관) → 전량 재분류 · v9: 분류 기준선 평균→중앙값·기간 창·인터벌/대회/3km미만 제외 → 전량 재분류 (v8: RHR 중앙값 전환)
+    /// 마지막 전량 재분류가 쓴 이지 상한(bpm, 없으면 0)
+    private static let workoutTypeCapUsedKey = workoutTypeCacheKey + ".capUsed"
     private static let workoutTypeReadyKey  = workoutTypeCacheKey + ".ready"  // true = 8주 스플릿 포함 재분류 완료
     private static let formCacheKey         = "mimo.formCache.v1"
     /// 캐시 버전과 무관하게 영속 — 대회 확정 ID는 여기에도 함께 저장해 버전 교체 후에도 baseline에서 제외 보장
@@ -1339,6 +1345,9 @@ class HealthKitManager {
     /// - forceReclassify: true → hasSplits=false 잠정 분류도 재처리 (캐시 버전 교체 후 즉시 정확화)
     /// 배치당 10건, 최대 8배치(강제재분류 시), 배치 사이 5초 대기.
     func backfillWorkoutTypes(weeks: Int = 4, forceReclassify: Bool = false) async {
+        // 이번 재분류가 쓴 이지 상한 — 끝날 때 기록한다. 재분류 도중 엔진이 상한을 처음 저장하면 앞선 러닝은 상한 없이
+        // 분류된 채 '완료'로 남아, 다시 열어도 9.01km가 롱런이었다(2026-11-29). 시작 시점 값을 기록해 다음 실행에서 비교한다.
+        let capAtStart = WorkoutTypeClassifier.storedEasyCapHR ?? 0
         let cutoff = Calendar.current.date(byAdding: .weekOfYear, value: -max(weeks, 8), to: Date()) ?? .distantPast
         let dict = UserDefaults.standard.dictionary(forKey: Self.workoutTypeCacheKey) as? [String: String] ?? [:]
 
@@ -1378,6 +1387,7 @@ class HealthKitManager {
             fillFastFinishFlagsIfNeeded()
             if forceReclassify {
                 UserDefaults.standard.set(true, forKey: Self.workoutTypeReadyKey)
+                UserDefaults.standard.set(capAtStart, forKey: Self.workoutTypeCapUsedKey)
                 isWorkoutTypeReclassifying = false
             }
             return
@@ -1508,6 +1518,7 @@ class HealthKitManager {
         workoutTypeRevision += 1
         if forceReclassify {
             UserDefaults.standard.set(true, forKey: Self.workoutTypeReadyKey)
+            UserDefaults.standard.set(capAtStart, forKey: Self.workoutTypeCapUsedKey)
             isWorkoutTypeReclassifying = false
         }
     }
