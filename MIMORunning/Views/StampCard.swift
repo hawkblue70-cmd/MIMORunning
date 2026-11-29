@@ -492,7 +492,8 @@ struct StampRunTotals: Equatable {
         var daily = [Double](repeating: 0, count: days)
         var w = 0.0, m = 0.0, y = 0.0, a = 0.0
         for act in activities where act.type == .running && act.date <= asOf {
-            let km = act.distance / 1000
+            // 러닝마다 둘째 자리 버림 후 더한다 — 훈련일지·홈 합계와 같은 숫자(2026-11-29)
+            let km = mrKmFloor2(act.distance / 1000)
             a += km
             if act.date >= year  { y += km }
             if act.date >= month {

@@ -83,7 +83,8 @@ func mrDistanceCells(runs: [MRWorkout], asOf: Date) -> [MRTodayCard.DistanceCell
     let cal = Calendar.current
 
     func sum(_ f: (MRWorkout) -> Bool) -> Double {
-        runs.filter(f).compactMap(\.distanceKm).reduce(0, +)
+        // 러닝마다 둘째 자리 버림한 값의 합 — 훈련일지·공유 카드 합계와 같은 숫자(2026-11-29)
+        mrSumKmFloored(runs.filter(f).compactMap(\.distanceKm))
     }
     let week  = sum { iso.isDate($0.start, equalTo: asOf, toGranularity: .weekOfYear) }
     let month = sum { cal.isDate($0.start, equalTo: asOf, toGranularity: .month) }

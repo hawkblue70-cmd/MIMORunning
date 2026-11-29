@@ -168,10 +168,10 @@ struct ActivityDetailView: View {
             ? cal.dateInterval(of: .month, for: activity.date)?.start
             : MRPlanGovernance.weekMonday(of: activity.date, calendar: cal)
         guard let from = start else { return nil }
-        let m = manager.activities
+        // 러닝마다 둘째 자리 버림한 값의 합 — 훈련일지 주간과 같은 숫자(2026-11-29: 공유 카드 40.18 vs 일지 40.16)
+        return mrSumKmFloored(manager.activities
             .filter { $0.type == .running && $0.date >= from && $0.date <= activity.date }
-            .reduce(0.0) { $0 + $1.distance }
-        return m / 1000
+            .map { $0.distance / 1000 })
     }
 
     /// 그날 아침 홈이 포인트 훈련을 제안했나(그날 첫 러닝 전 스냅샷) — 총평 "의도한"은 이때만.

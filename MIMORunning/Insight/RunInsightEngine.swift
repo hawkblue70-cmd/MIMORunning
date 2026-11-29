@@ -149,9 +149,10 @@ enum RunInsightEngine {
         let startOfLastWeek = mondayCal.date(byAdding: .weekOfYear, value: -1, to: startOfThisWeek)
             ?? calendar.date(byAdding: .day, value: -14, to: now) ?? .distantPast
 
-        let thisWeekKm = (runHistory
+        // 합계는 러닝마다 둘째 자리 버림한 값의 합 — 훈련일지 주간(40.16)과 같은 숫자(원 거리 합은 40.18, 2026-11-29)
+        let thisWeekKm = mrSumKmFloored(runHistory
             .filter { $0.date >= startOfThisWeek }
-            .reduce(0.0) { $0 + $1.distance } + activity.distance) / 1000.0
+            .map { $0.distance / 1000 } + [activity.distance / 1000])
 
         let prevWeekKm = runHistory
             .filter { $0.date >= startOfLastWeek && $0.date < startOfThisWeek }
