@@ -17,6 +17,13 @@ enum InsightTabKind: CaseIterable, Hashable {
         case .race:        return AppLanguage.shared.s("대회", "Race", ja: "レース")
         }
     }
+
+    /// 탭 줄 이름 — 인터벌 러닝이면 폼 탭이 인터벌 분석(IntervalFatigueCard)을 보여 주므로 "폼 (인터벌)"(2026-12-02).
+    /// 카드 탭 줄·내보내기 시트 탭 줄이 같이 쓴다.
+    func title(isInterval: Bool) -> String {
+        guard self == .form, isInterval else { return title }
+        return AppLanguage.shared.s("폼 (인터벌)", "Form (Intervals)", ja: "フォーム(インターバル)")
+    }
 }
 
 // MARK: - 총평 Context 공용
@@ -1136,7 +1143,7 @@ struct RunInsightTabCard: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) { tab = t }
                 } label: {
-                    Text(t.title)
+                    Text(t.title(isInterval: workoutTypeFn?(activity.id) == .interval))
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
@@ -5736,7 +5743,7 @@ struct InsightExportSheet: View {
                 Button {
                     withAnimation(.easeInOut(duration: 0.15)) { tab = t }
                 } label: {
-                    Text(t.title)
+                    Text(t.title(isInterval: workoutTypeFn?(activity.id) == .interval))
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
