@@ -209,6 +209,46 @@ func hrCadenceLockKmIDs(_ splits: [SplitData], hrMax: Double? = nil) -> [Int] {
     return out
 }
 
+// MARK: - 드문드문한 심박 기록 (2026-12-02 사용자 승인)
+
+/// 심박 표본 간격 중앙값이 이보다 길면 드문드문한 기록
+let hrSparseMedianGapSec: TimeInterval = 30
+/// 심박 있는 온전한 km 비율이 이보다 낮으면 드문드문한 기록
+let hrSparseMinKmCoverage = 0.70
+/// 앞뒤로 심박이 있는데 그 사이 심박이 하나도 없는 온전한 km가 이만큼 이상이면 드문드문한 기록
+let hrSparseInteriorGapKm = 2
+
+/// 심박이 드문드문 기록된 러닝 — 심박 판정(전후반·존·디커플링·총평 심박 줄)을 하지 않는다. 차트·숫자는 그대로.
+/// 저전력 모드·배터리 부족·연속 측정 안 하는 앱 등으로 표본 간격이 몇 분씩 벌어지면 몇 개 값이 튀어
+/// "9km 180(Zone 5) → 더 빠른 10~12km 150"·"후반에 여유"·"Zone 3 48%"가 나왔다(2026-11-27 다른 러너 12.03km, 3·5·8km 심박 없음).
+/// 조건(하나라도): 표본 간격 중앙값 30초 초과 / 심박 있는 온전한 km 70% 미만 / 앞뒤 사이 심박 없는 온전한 km 2개 이상.
+/// 앞쪽만 비는 경우(워치가 출발 직후 못 잼)는 사이 빈 km로 세지 않는다 — 디커플링 쪽 규칙이 따로 맡는다.
+/// 심박이 아예 없으면 false(판정 자체가 안 돈다).
+func hrRecordIsSparse(splits: [SplitData], samples: [(offset: TimeInterval, bpm: Int)] = []) -> Bool {
+    if samples.count >= 3 {
+        let gaps = zip(samples.dropFirst(), samples).map { $0.offset - $1.offset }.filter { $0 >= 0 }.sorted()
+        if !gaps.isEmpty {
+            let m = gaps.count / 2
+            let med = gaps.count % 2 == 0 ? (gaps[m - 1] + gaps[m]) / 2 : gaps[m]
+            if med > hrSparseMedianGapSec { return true }
+        }
+    }
+    let full = splits.filter { $0.distanceM >= 900 }.sorted { $0.id < $1.id }
+    let withHR = full.indices.filter { full[$0].avgHeartRate != nil }
+    guard let first = withHR.first, let last = withHR.last else { return false }
+    if Double(withHR.count) / Double(full.count) < hrSparseMinKmCoverage { return true }
+    let interiorMissing = (first...last).filter { full[$0].avgHeartRate == nil }.count
+    return interiorMissing >= hrSparseInteriorGapKm
+}
+
+/// 드문드문한 심박 기록 사실 문장 — 리듬 카드 캡션·요약 블록·총평이 같은 문장
+func hrSparseText() -> (text: String, short: String) {
+    let L = AppLanguage.shared
+    return (L.s("심박 기록이 드문드문해 심박 판정은 하지 않았습니다", "Heart rate was recorded too sparsely, so no heart rate verdict was made",
+                ja: "心拍の記録がまばらなため心拍の判定はしていません"),
+            L.s("심박 기록 드문드문 · 판정 안 함", "Sparse HR record · no verdict", ja: "心拍記録がまばら · 判定なし"))
+}
+
 /// 심박 판정에 쓸 구간 — 몸 풀리기 전 구간과 중간 km 측정 튐(높게 튐·끊김·케이던스 고정 의심)을 뺀 목록.
 func splitsForHRJudgement(_ splits: [SplitData],
                           altitudeProfile: [(distanceKm: Double, altitude: Double)] = []) -> [SplitData] {

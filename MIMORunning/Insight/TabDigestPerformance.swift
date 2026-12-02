@@ -31,6 +31,8 @@ enum TabDigestPerformance {
         // 11.5%로 부풀었다(2026-10-29). 비교 기준인 전반이 몸 풀리는 중이거나 빈 구간이면 숫자가 뜻이 없다.
         let leadingNoHR = splits.filter { $0.distanceM >= 900 }.sorted { $0.id < $1.id }.prefix { $0.avgHeartRate == nil }.count
         guard leadingNoHR < 2 else { return nil }
+        // 심박이 드문드문 기록된 러닝은 재지 않는다 — 빈 km를 뺀 전후반 비교가 몇 개 값으로 정해진다(2026-12-02)
+        guard !hrRecordIsSparse(splits: splits) else { return nil }
         // 몸 풀리기 전 구간(웜업 반응 또는 광학 오독)은 뺀다 — Friel도 몸 풀기 뒤로 잰다. 앞 절반 심박이 부풀어 −13%가 나왔다(실제 약 −0.5%, 2026-10-21)
         let full = splitsForHRJudgement(splits, altitudeProfile: altitudeProfile).filter { $0.distanceM >= 900 && $0.avgHeartRate != nil }
         guard full.count >= 6 else { return nil }

@@ -80,7 +80,7 @@ enum TabDigestRhythm {
     // MARK: - 심박 차트 캡션 (옮김: RhythmInsightCard.hrVerdictText)
 
     struct HRCaption: Equatable {
-        enum Kind: Equatable { case maxIntensity, lateClimb, secondHalfRise, easedOff, steady }
+        enum Kind: Equatable { case maxIntensity, lateClimb, secondHalfRise, easedOff, steady, sparse }
         let kind: Kind
         let text: String
         /// 요약 블록용 개조식 표현 — 카드는 쓰지 않는다
@@ -93,6 +93,11 @@ enum TabDigestRhythm {
                           history: [Activity]) -> HRCaption? {
         guard hrSamples.count >= 10 else { return nil }
         let L = AppLanguage.shared
+        // 드문드문 기록된 심박은 몇 개 값이 튀어 전후반·최고 강도를 만들어낸다 — 사실만(2026-12-02)
+        if hrRecordIsSparse(splits: detail?.splits ?? [], samples: hrSamples) {
+            let t = hrSparseText()
+            return HRCaption(kind: .sparse, text: t.text, short: t.short)
+        }
         // 출발 직후 광학 심박이 튄 구간(HRSeriesSmoothing.hrEarlyArtifactCount)은 전후반 비교·최고치에서 뺀다.
         // 차트는 그대로 그리고 판정만 뺀다 — 그 구간이 "후반에 여유"·"최고 강도"를 만들어내던 것.
         // 러닝 중간 튐(hrMidRunSpikeCleaned)도 주변 값으로 바꿔 판정한다 — 존 분포와 같은 규칙
@@ -552,7 +557,9 @@ enum TabDigestRhythm {
 
         // R5 — 의도 없는 템포 구간 머묾 / 고강도 많음 (R1/R2가 같은 심박 강도를 이미 말했으면 생략)
         let zoneFractions = Dictionary(c.hrZones.map { ($0.id, $0.fraction) }, uniquingKeysWith: +)
-        let zone = zoneVerdict(fractions: zoneFractions, workoutType: c.workoutType,
+        // 드문드문한 심박 기록이면 존 판정도 하지 않는다 — 존 비율이 몇 개 값으로 정해진다(2026-12-02)
+        let hrSparse = hrRecordIsSparse(splits: c.detail?.splits ?? [], samples: c.hrSamples)
+        let zone = hrSparse ? nil : zoneVerdict(fractions: zoneFractions, workoutType: c.workoutType,
                                heatSuffix: zoneHeatSuffix(heatHRModel: c.heatHRModel, temperatureC: c.activity.temperatureC))
         if !heartProblem, let zone, zone.isProblem {
             problem(5, .unique, zone.text, heart?.next, short: zone.short)
@@ -577,6 +584,13 @@ enum TabDigestRhythm {
                                         text: t.text, tone: .neutral, short: t.short))
         }
 
+        // 덧붙임 — 심박 기록이 드문드문해 심박 판정을 하지 않았으면 그 사실(2026-12-02)
+        if hrSparse {
+            let t = hrSparseText()
+            out.append(TabDigest.Signal(tab: .rhythm, kind: .extra, priority: 0, family: .unique,
+                                        text: t.text, tone: .neutral, short: t.short))
+        }
+
         // 덧붙임 — 케이던스 고정 의심 km를 판정에서 뺐으면 그 사실(2026-11-12)
         if let t = cadenceLockText(c.detail?.splits ?? []) {
             out.append(TabDigest.Signal(tab: .rhythm, kind: .extra, priority: 1, family: .unique,
@@ -584,7 +598,7 @@ enum TabDigestRhythm {
         }
 
         // 좋은 신호 — Zone 2 중심/이지 지킴 → 끝까지 안정/후반 여유 → 최근 N회 최장
-        if c.workoutType == .easy, let f = easyLowZoneFraction(zones: c.hrZones) {
+        if c.workoutType == .easy, !hrSparse, let f = easyLowZoneFraction(zones: c.hrZones) {
             let v = easyVerdict(lowZoneFraction: f, avgHR: c.activity.avgHeartRate,
                                 easyCap: easyCap(hrMax: c.hrMax, isMale: c.isMale))
             if v.isGood { good(1, .unique, v.text, short: v.short) }

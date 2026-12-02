@@ -2526,7 +2526,9 @@ private struct RhythmInsightCard: View {
     }
 
     private var zoneVerdictLabel: String {
-        TabDigestRhythm.zoneVerdict(fractions: Dictionary(hrZones.map { ($0.id, $0.fraction) }, uniquingKeysWith: +),
+        // 드문드문한 심박 기록이면 존 판정을 하지 않는다 — 그 사실은 심박 캡션이 말한다(2026-12-02)
+        if hrRecordIsSparse(splits: detail?.splits ?? [], samples: hrSamples) { return "" }
+        return TabDigestRhythm.zoneVerdict(fractions: Dictionary(hrZones.map { ($0.id, $0.fraction) }, uniquingKeysWith: +),
                                     workoutType: rhythmWorkoutType,
                                     heatSuffix: TabDigestRhythm.zoneHeatSuffix(heatHRModel: heatHRModel, temperatureC: activity.temperatureC))?.text ?? ""
     }
@@ -2645,7 +2647,7 @@ private struct RhythmInsightCard: View {
         let color: Color
         switch v.kind {
         case .maxIntensity, .secondHalfRise: color = ink.pick(Color(hex: "FF9A3C"), Color(hex: "E07800"))
-        case .lateClimb:                     color = ink.fg(0.75)
+        case .lateClimb, .sparse:            color = ink.fg(0.75)
         case .easedOff:                      color = ink.pick(Color(hex: "4C8DFF"), Color(hex: "2F7BFF"))
         case .steady:                        color = ink.positive
         }

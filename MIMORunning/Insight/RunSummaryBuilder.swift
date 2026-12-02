@@ -311,6 +311,9 @@ enum RunSummaryBuilder {
             input.distanceSampleCount = info.sampleCount
         }
         input.avgHeartRate = c.activity.avgHeartRate
+        input.hrSparse = hrRecordIsSparse(splits: c.detail?.splits ?? [], samples: c.hrSamples)
+        // 드문드문한 심박이면 후반 진단의 심박 쪽 결론(심박 먼저·함께)도 내지 않는다
+        if input.hrSparse, let r = input.lateRun, r.kind == .cardio || r.kind == .combined { input.lateRun = nil }
         // 차트 축 라벨(평활화 최고)과 같은 값 — 원본 최고를 쓰면 카드 안에서 157 vs 159처럼 어긋난다
         input.peakHeartRate = c.hrSamples.count >= 5 ? hrChartSmoothed(c.hrSamples.map(\.bpm)).max().map { Int($0.rounded()) } : nil
         input.temperatureC = c.activity.temperatureC

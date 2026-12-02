@@ -47,6 +47,8 @@ struct RunSummaryInput {
     var distanceRank: Int? = nil
     var distanceSampleCount: Int? = nil
     var avgHeartRate: Int? = nil
+    /// 심박이 드문드문 기록됨(hrRecordIsSparse) — 심박 줄은 판정 없이 그 사실만
+    var hrSparse: Bool = false
     /// 이지 상한(LT1, 엔진 관측 최대심박 × 0.785/0.80) — 아침 제안 "이지는 심박 N 아래"와 같은 값. 이지여야 하는 날의 판정이
     /// 존(공식 최대심박) 대신 이 값을 본다 — 평균 138로 이지 상한 139 안이었는데 Zone 3 78%라 "회복 주인데 고강도"가 나왔다(2026-10-28)
     var easyCapHR: Int? = nil
@@ -362,6 +364,15 @@ enum RunSummary {
         let total = visible.values.reduce(0, +)
         guard total > 0 else { return nil }
         let L = AppLanguage.shared
+        // 드문드문한 심박 기록 — 존 비율·전후반이 몇 개 값으로 정해진다. 판정 없이 사실만(2026-12-02)
+        if i.hrSparse {
+            var line = RunSummaryLine(axis: L.s("심박", "Heart rate", ja: "心拍"),
+                                      state: L.s("기록이 드문드문해 판정 안 함", "Sparse record · no verdict", ja: "記録がまばらで判定なし"),
+                                      tone: .neutral)
+            line.evidence = L.s("기록 간격이 길어 구간별 심박이 비어 있습니다", "Long gaps between readings left some splits without heart rate",
+                                ja: "記録間隔が長く、区間ごとの心拍が抜けています")
+            return line
+        }
         func frac(_ z: Int) -> Double { (visible[z] ?? 0) / total }
         let axis = L.s("심박", "Heart rate", ja: "心拍")
 
