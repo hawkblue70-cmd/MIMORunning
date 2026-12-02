@@ -189,4 +189,37 @@ final class WorkoutTypeBaselineTests: XCTestCase {
         let t = WorkoutTypeClassifier.classify(activity: today, history: hist, splits: [])
         XCTAssertEqual(t, .distanceRun)
     }
+
+    // MARK: - 플랜 인터벌 vs 구성 템포 (2026-12-02)
+
+    /// 몸 풀기 2km → 800m×4(회복 3분) → 마무리. km 스플릿만 보면 몸 풀기→빠른 본 구간→마무리라 구성 템포 모양이다.
+    /// 플랜 구간(운동·회복)이 있으면 릴리스(classify)·디버그(classifyWithTrace) 모두 인터벌이어야 한다.
+    func testPlanIntervalBeatsStructuredTempoInBothClassifiers() {
+        let hist = (1...6).map { run(daysAgo: $0 * 3, km: 8, pace: 390) }   // 기준 6'30"
+        let today = run(daysAgo: 0, km: 7.38, pace: 380)
+        let paces: [Double] = [378, 404, 347, 346, 338, 380, 459]           // 6'18 6'44 5'47 5'46 5'38 6'20 7'39
+        let splits = paces.enumerated().map { i, p in
+            let m: Double = i == paces.count - 1 ? 380 : 1000
+            return SplitData(id: i + 1, distanceM: m, duration: p * m / 1000, avgHeartRate: 150,
+                             avgCadence: nil, avgPower: nil, avgGroundContactTime: nil,
+                             avgStrideLength: nil, avgVerticalOscillation: nil)
+        }
+        var t = today.date
+        var segs: [IntervalSegment] = []
+        for (label, sec, m) in [("준비운동", 777.0, 2000.0), ("운동", 225, 800), ("회복", 180, 355), ("운동", 228, 800),
+                                ("회복", 180, 316), ("운동", 225, 800), ("회복", 180, 330), ("운동", 222, 800)] {
+            segs.append(IntervalSegment(id: segs.count + 1, startDate: t, endDate: t.addingTimeInterval(sec), distanceM: m,
+                                        avgHeartRate: 160, avgCadence: 180, stepLabel: label))
+            t = t.addingTimeInterval(sec)
+        }
+
+        // 전제: 플랜이 없으면 구성 템포로 읽히는 스플릿이다
+        XCTAssertEqual(WorkoutTypeClassifier.classify(activity: today, history: hist, splits: splits), .tempo)
+        XCTAssertEqual(WorkoutTypeClassifier.classifyWithTrace(activity: today, history: hist, splits: splits).type, .tempo)
+
+        XCTAssertEqual(WorkoutTypeClassifier.classify(activity: today, history: hist, splits: splits,
+                                                      intervalSegments: segs), .interval)
+        XCTAssertEqual(WorkoutTypeClassifier.classifyWithTrace(activity: today, history: hist, splits: splits,
+                                                               intervalSegments: segs).type, .interval)
+    }
 }

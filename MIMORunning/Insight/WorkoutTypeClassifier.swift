@@ -399,6 +399,14 @@ struct WorkoutTypeClassifier {
             .sorted { $0.date > $1.date }
         let base = Baseline(activity: activity, recentRuns: recentRuns, typeOf: typeOf, heat: heat)
 
+        // 1. 인터벌 — classify와 같은 순서로 구성 템포보다 먼저. 템포 검사가 앞에 있어 디버그 빌드에서만
+        //    몸 풀기 2km → 800m×N(회복 포함 km 평균 5'4x") → 마무리 2km 인터벌이 템포런이 됐다(2026-12-02, 릴리스는 인터벌)
+        let workCount = intervalSegments.filter { $0.stepLabel == "운동" }.count
+        let hasRecov  = intervalSegments.contains { $0.stepLabel == "회복" }
+        if workCount >= 2 && hasRecov {
+            return (.interval, "플랜 인터벌 \(workCount)회")
+        }
+
         if !isLongRun(activity: activity, base: base), isStructuredTempo(splits: splits, base: base),
            let s = MRStructuredSession.detect(splits) {
             return (.tempo, "템포(구성): 몸 풀기 \(String(format: "%.1f", s.warmupKm))km · 본 \(String(format: "%.1f", s.mainKm))km \(pf(s.mainPace)) · 마무리 \(String(format: "%.1f", s.cooldownKm))km")
@@ -413,13 +421,6 @@ struct WorkoutTypeClassifier {
         notes.append(baseStr)
         if base.heatApplied, let raw = activity.paceSecPerKm, let ref = myPace, let t = activity.temperatureC {
             notes.append("더위환산: \(Int(t.rounded()))°C \(pf(raw)) → 15°C \(pf(ref))")
-        }
-
-        // 1. 인터벌
-        let workCount = intervalSegments.filter { $0.stepLabel == "운동" }.count
-        let hasRecov  = intervalSegments.contains { $0.stepLabel == "회복" }
-        if workCount >= 2 && hasRecov {
-            return (.interval, "플랜 인터벌 \(workCount)회")
         }
 
         // 2. 이지런 — 이지 상한(LT1) 0차, 심박 존 1차, 페이스 폴백
