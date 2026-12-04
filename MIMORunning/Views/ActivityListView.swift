@@ -291,8 +291,12 @@ private struct ActivityListContent: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        MIMOWordmark(size: 22)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(alignment: .center, spacing: 8) {
+                            MIMOWordmark(size: 22)
+                                .layoutPriority(1)
+                            HomeWeatherStrip(manager: manager)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
                         .padding(.bottom, 4)
 
                         if let rc = engine.raceDayCard, MRRaceDayView.shouldShow(rc) {
