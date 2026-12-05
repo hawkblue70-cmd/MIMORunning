@@ -6,8 +6,13 @@ import Foundation
 struct RunningMusicLogicTests {
     @Test func bpmGroups() {
         #expect(RunningMusicCatalog.bpms == [174, 176, 178, 180, 182, 184, 186, 188, 190, 192])
-        #expect(RunningMusicCatalog.lists(for: 180).map(\.id) == ["pl.u-e98lkXqHzjPR0lo"])
-        #expect(RunningMusicCatalog.lists(for: 174).isEmpty)
+        #expect(RunningMusicCatalog.lists(for: 174).map(\.id) == ["pl.u-9N9LXAdTxR2pzdV"])
+        #expect(RunningMusicCatalog.lists(for: 176).map(\.id) == ["pl.u-e98lkXqHzjPR0lo"])
+        #expect(RunningMusicCatalog.lists(for: 178).map(\.id) == ["pl.u-38oWXmWtPR3x9EV"])
+        #expect(RunningMusicCatalog.lists(for: 180).map(\.id) == ["pl.u-DdANrV3FapyGB6M"])
+        #expect(RunningMusicCatalog.all.allSatisfy { $0.url.lastPathComponent == $0.id })
+        #expect(Set(RunningMusicCatalog.all.map(\.id)).count == RunningMusicCatalog.all.count)
+        #expect(RunningMusicCatalog.lists(for: 182).isEmpty)
         #expect(RunningMusicCatalog.lists(for: 181).isEmpty)
         #expect(RunningMusicCatalog.all.allSatisfy { RunningMusicCatalog.bpms.contains($0.bpm) })
     }

@@ -15,12 +15,16 @@ enum RunningMusicCatalog {
     static let bpms = [174, 176, 178, 180, 182, 184, 186, 188, 190, 192]
 
     static let all: [RunningMusicList] = [
-        // "러닝" — BPM은 제작자가 알려 주기 전까지 임시로 180
-        RunningMusicList(
-            id: "pl.u-e98lkXqHzjPR0lo",
-            bpm: 180,
-            url: URL(string: "https://music.apple.com/kr/playlist/%EB%9F%AC%EB%8B%9D/pl.u-e98lkXqHzjPR0lo")!),
+        list(174, "pl.u-9N9LXAdTxR2pzdV", "%EB%9F%AC%EB%8B%9D-174"),
+        list(176, "pl.u-e98lkXqHzjPR0lo", "%EB%9F%AC%EB%8B%9D-176"),
+        list(178, "pl.u-38oWXmWtPR3x9EV", "%EB%9F%AC%EB%8B%9D-178"),
+        list(180, "pl.u-DdANrV3FapyGB6M", "%EB%9F%AC%EB%8B%9D-180"),
     ]
+
+    private static func list(_ bpm: Int, _ id: String, _ slug: String) -> RunningMusicList {
+        RunningMusicList(id: id, bpm: bpm,
+                         url: URL(string: "https://music.apple.com/kr/playlist/\(slug)/\(id)")!)
+    }
 
     static func lists(for bpm: Int) -> [RunningMusicList] {
         all.filter { $0.bpm == bpm }
