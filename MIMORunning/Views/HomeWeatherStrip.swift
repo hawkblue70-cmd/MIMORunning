@@ -32,6 +32,8 @@ struct HomeWeatherStrip: View {
                 .buttonStyle(.plain)
             } else if !upcoming.isEmpty {
                 VStack(alignment: .trailing, spacing: 2) {
+                    // 출처 표장은 칸 오른쪽 위 — 로고 위 빈 자리를 쓴다
+                    WeatherAttributionView(markHeight: 8)
                     // 폭이 모자라면(좁은 화면) 3칸
                     ViewThatFits(in: .horizontal) {
                         columns(Array(upcoming.prefix(5)), window: window)
@@ -40,10 +42,9 @@ struct HomeWeatherStrip: View {
                     .contentShape(Rectangle())
                     .onTapGesture { showSheet = true }
                     .accessibilityAddTraits(.isButton)
-                    WeatherAttributionView(markHeight: 8)
                 }
-                // 칸 윗선은 로고의 "MIMO" 글자보다 아래에서 시작한다
-                .padding(.top, 6)
+                // 표장(8)+간격(2)만큼 올려, 날씨 칸 윗선은 로고의 "MIMO" 글자보다 아래(6pt)에 둔다
+                .padding(.top, -4)
             }
         }
         .task(id: manager.activities.count) { await reload() }
