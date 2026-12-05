@@ -33,7 +33,7 @@ struct HomeWeatherStrip: View {
             } else if !upcoming.isEmpty {
                 VStack(alignment: .trailing, spacing: 2) {
                     // 출처 표장은 칸 오른쪽 위 — 로고 위 빈 자리를 쓴다
-                    WeatherAttributionView(markHeight: 8)
+                    WeatherAttributionView(markHeight: 7)
                     // 폭이 모자라면(좁은 화면) 3칸
                     ViewThatFits(in: .horizontal) {
                         columns(Array(upcoming.prefix(5)), window: window)
@@ -43,8 +43,8 @@ struct HomeWeatherStrip: View {
                     .onTapGesture { showSheet = true }
                     .accessibilityAddTraits(.isButton)
                 }
-                // 표장(8)+간격(2)만큼 올려, 날씨 칸 윗선은 로고의 "MIMO" 글자보다 아래(6pt)에 둔다
-                .padding(.top, -4)
+                // 표장(7)+간격(2)만큼 올려, 날씨 칸 윗선은 로고의 "MIMO" 글자보다 아래(6pt)에 둔다
+                .padding(.top, -3)
             }
         }
         .task(id: manager.activities.count) { await reload() }
@@ -62,24 +62,24 @@ struct HomeWeatherStrip: View {
             ForEach(hours, id: \.date) { h in
                 VStack(spacing: 1) {
                     Text(RunWeatherText.shortHour(h.date, now: now))
-                        .font(.system(size: 9))
+                        .font(.system(size: 8))
                         .foregroundStyle(Color.mrInk3)
                     Image(systemName: h.symbol)
                         .symbolVariant(.fill)
                         .symbolRenderingMode(.multicolor)
-                        .font(.system(size: 11))
-                        .frame(height: 12)
+                        .font(.system(size: 10))
+                        .frame(height: 11)
                     Text("\(Int(h.tempC.rounded()))°")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(Color.mrInk1)
                     Text(RunWeatherRules.rainPercent(h.precipChance).map { "\($0)%" } ?? " ")
-                        .font(.system(size: 9))
+                        .font(.system(size: 8))
                         .foregroundStyle(Theme.splitBarHi)
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .frame(minWidth: 31)
-                .padding(.vertical, 2)
+                .frame(minWidth: 28)
+                .padding(.vertical, 1)
                 .background(
                     window?.hours.contains(h) == true ? Theme.violet.opacity(0.22) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 6))
