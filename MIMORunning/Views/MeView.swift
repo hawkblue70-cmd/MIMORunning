@@ -294,6 +294,7 @@ struct MeView: View {
                             .padding(.horizontal, 16)
                         statsSection
                         shoesSection
+                        RunningMusicSection()
                         crewNicknameSection
                         // 근거 문헌 — 조언·판정이 기대는 연구를 기능별로(기본 접힘, 2026-11-03)
                         EvidenceLibrarySection()
@@ -1483,7 +1484,7 @@ struct MeView: View {
     private var shoesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(AppLanguage.shared.s("신발", "Shoes", ja: "シューズ"))
+                Text(AppLanguage.shared.s("러닝화", "Shoes", ja: "シューズ"))
                     .font(.headline)
                     .foregroundStyle(.white)
                 Spacer()
@@ -1499,7 +1500,7 @@ struct MeView: View {
             .padding(.horizontal, 16)
 
             if shoes.isEmpty {
-                Text(AppLanguage.shared.s("등록된 신발이 없습니다. + 버튼으로 추가하세요.", "No shoes added. Tap + to add one.", ja: "登録されたシューズはありません。+ボタンで追加してください。"))
+                Text(AppLanguage.shared.s("등록된 러닝화가 없습니다. + 버튼으로 추가하세요.", "No shoes added. Tap + to add one.", ja: "登録されたシューズはありません。+ボタンで追加してください。"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1585,7 +1586,7 @@ struct MeView: View {
                                           "'\(r.raceName)' will be removed from the list. Its plan card disappears, but re-adding the same race restores your progress so far.", ja: "「\(r.raceName)」を一覧から削除します。練習計画カードは消えますが、同じレースを再び追加すると、これまでの進行記録はそのまま戻ります。"))
             }
         }
-        .alert(AppLanguage.shared.s("신발 삭제", "Delete Shoe", ja: "シューズを削除"), isPresented: .init(
+        .alert(AppLanguage.shared.s("러닝화 삭제", "Delete Shoe", ja: "シューズを削除"), isPresented: .init(
             get: { shoeToDelete != nil },
             set: { if !$0 { shoeToDelete = nil } }
         )) {
@@ -2130,7 +2131,7 @@ private struct AddShoeSheet: View {
                 Theme.background.ignoresSafeArea()
                 VStack(spacing: 16) {
                     VStack(spacing: 0) {
-                        field(label: AppLanguage.shared.s("신발 이름", "Shoe Name", ja: "シューズ名"), placeholder: AppLanguage.shared.s("예: Nike Pegasus 41", "e.g. Nike Pegasus 41", ja: "例: Nike Pegasus 41"), text: $name)
+                        field(label: AppLanguage.shared.s("러닝화 이름", "Shoe Name", ja: "シューズ名"), placeholder: AppLanguage.shared.s("예: Nike Pegasus 41", "e.g. Nike Pegasus 41", ja: "例: Nike Pegasus 41"), text: $name)
                     }
                     .background(Theme.cardBackground)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
@@ -2140,7 +2141,7 @@ private struct AddShoeSheet: View {
                 }
                 .padding(.top, 20)
             }
-            .navigationTitle(AppLanguage.shared.s("신발 추가", "Add Shoe", ja: "シューズを追加"))
+            .navigationTitle(AppLanguage.shared.s("러닝화 추가", "Add Shoe", ja: "シューズを追加"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
