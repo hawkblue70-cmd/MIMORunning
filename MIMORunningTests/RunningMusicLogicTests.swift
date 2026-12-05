@@ -40,4 +40,13 @@ struct RunningMusicLogicTests {
         #expect(store.contains("x"))
         #expect(d.stringArray(forKey: "mimo.runningMusic.created.v1") == ["x"])
     }
+
+    // 만든 목록 이름은 애플 뮤직 원본 이름에 따라 끝소리가 달라진다
+    @Test func createdNameParticle() {
+        #expect(KoreanParticle.object(after: "MIMO 180 · 러닝") == "을")
+        #expect(KoreanParticle.object(after: "MIMO 180 · 발라드") == "를")
+        #expect(KoreanParticle.object(after: "MIMO 180") == "을")
+        #expect(KoreanParticle.object(after: "MIMO 182") == "를")
+        #expect(KoreanParticle.object(after: "MIMO 180 · K-Pop") == "를")
+    }
 }

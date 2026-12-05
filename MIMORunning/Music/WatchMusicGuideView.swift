@@ -12,7 +12,7 @@ struct WatchMusicGuideView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     if let createdName {
-                        Label(lang.s("\"\(createdName)\"을 만들었습니다",
+                        Label(lang.s("\"\(createdName)\"\(KoreanParticle.object(after: createdName)) 만들었습니다",
                                      "Created \"\(createdName)\"",
                                      ja: "「\(createdName)」を作成しました"),
                               systemImage: "checkmark.circle.fill")

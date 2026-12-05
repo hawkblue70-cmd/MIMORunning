@@ -23,6 +23,16 @@ enum KoreanParticle {
         return Int((c.value - 0xAC00) % 28)
     }
 
+    /// "을/를" — 한글은 받침으로, 숫자는 마지막 자릿수의 읽는 소리로. 그 밖 글자는 "를"
+    static func object(after word: String) -> String {
+        if let j = jongseong(word) { return j == 0 ? "를" : "을" }
+        guard let digit = word.trimmingCharacters(in: .whitespaces).last?.wholeNumberValue else { return "를" }
+        switch digit {
+        case 2, 4, 5, 9: return "를"
+        default:         return "을"
+        }
+    }
+
     /// "과/와" — 받침 있으면 "과", 없거나 한글이 아니면 "와"
     static func and(after word: String) -> String { (jongseong(word) ?? 0) == 0 ? "와" : "과" }
 
