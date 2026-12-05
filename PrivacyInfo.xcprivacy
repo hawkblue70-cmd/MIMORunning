@@ -6,14 +6,16 @@
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
+	<!-- App Store Connect의 개인정보 라벨과 같게 둔다. 크루(CloudKit 공개 DB)에 올라가는 것만 "수집"이다.
+	     건강 데이터·사진·메모는 기기와 사용자 본인의 iCloud 비공개 DB에만 있어 개발자가 볼 수 없다. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
-		<!-- HealthKit: 운동 기록, 심박, 페이스 등 읽기 (외부 전송 없음) -->
+		<!-- 크루: 이번 기간·지난 기간 러닝 거리 합계 -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeHealth</string>
+			<string>NSPrivacyCollectedDataTypeFitness</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<false/>
+			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
@@ -21,12 +23,12 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- 사용자가 직접 입력한 메모 (iCloud에 저장, 서버 전송 없음) -->
+		<!-- 크루: 크루 이름·닉네임 -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<false/>
+			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
@@ -34,12 +36,12 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- 사용자가 첨부한 러닝 사진 (iCloud에 저장, 서버 전송 없음) -->
+		<!-- 크루: 이 앱 전용 iCloud 사용자 식별자(멤버 구분) -->
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypePhotosOrVideos</string>
+			<string>NSPrivacyCollectedDataTypeUserID</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<false/>
+			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
