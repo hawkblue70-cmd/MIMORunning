@@ -135,7 +135,7 @@ struct RunningMusicPlaylistView: View {
         VStack(spacing: 12) {
             if model.phase == .loaded { createArea }
             HStack(spacing: 24) {
-                Link(lang.s("애플 뮤직에서 원본 열기", "Open original in Apple Music", ja: "Apple Musicで元のリストを開く"),
+                Link(lang.s("Apple Music에서 원본 열기", "Open original in Apple Music", ja: "Apple Musicで元のリストを開く"),
                      destination: model.list.url)
                 Button(lang.s("워치에서 듣기", "Listen on Watch", ja: "Watchで聴く")) { showingGuide = true }
             }
@@ -161,7 +161,7 @@ struct RunningMusicPlaylistView: View {
             }
             createButton
         case .needsSubscription:
-            gateText(lang.s("애플 뮤직 구독이 필요합니다.",
+            gateText(lang.s("Apple Music 구독이 필요합니다.",
                             "An Apple Music subscription is required.",
                             ja: "Apple Musicのサブスクリプションが必要です。"))
         case .needsSync:
