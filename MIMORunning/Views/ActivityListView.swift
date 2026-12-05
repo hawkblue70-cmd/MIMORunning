@@ -291,7 +291,7 @@ private struct ActivityListContent: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        HStack(alignment: .center, spacing: 8) {
+                        HStack(alignment: .top, spacing: 8) {
                             MIMOWordmark(size: 22)
                                 .layoutPriority(1)
                             HomeWeatherStrip(manager: manager)

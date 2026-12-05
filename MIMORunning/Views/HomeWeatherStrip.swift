@@ -31,8 +31,8 @@ struct HomeWeatherStrip: View {
                 }
                 .buttonStyle(.plain)
             } else if !upcoming.isEmpty {
-                VStack(alignment: .trailing, spacing: 3) {
-                    // 폭이 모자라면(큰 글자 설정 등) 3칸
+                VStack(alignment: .trailing, spacing: 2) {
+                    // 폭이 모자라면(좁은 화면) 3칸
                     ViewThatFits(in: .horizontal) {
                         columns(Array(upcoming.prefix(5)), window: window)
                         columns(Array(upcoming.prefix(3)), window: window)
@@ -40,9 +40,10 @@ struct HomeWeatherStrip: View {
                     .contentShape(Rectangle())
                     .onTapGesture { showSheet = true }
                     .accessibilityAddTraits(.isButton)
-                    WeatherAttributionView()
-                        .scaleEffect(0.7, anchor: .trailing)
+                    WeatherAttributionView(markHeight: 8)
                 }
+                // 칸 윗선은 로고의 "MIMO" 글자보다 아래에서 시작한다
+                .padding(.top, 6)
             }
         }
         .task(id: manager.activities.count) { await reload() }
@@ -58,29 +59,29 @@ struct HomeWeatherStrip: View {
     private func columns(_ hours: [RunHour], window: RunWindow?) -> some View {
         HStack(spacing: 0) {
             ForEach(hours, id: \.date) { h in
-                VStack(spacing: 3) {
+                VStack(spacing: 1) {
                     Text(RunWeatherText.shortHour(h.date, now: now))
-                        .font(.caption2)
+                        .font(.system(size: 9))
                         .foregroundStyle(Color.mrInk3)
                     Image(systemName: h.symbol)
                         .symbolVariant(.fill)
                         .symbolRenderingMode(.multicolor)
-                        .font(.system(size: 14))
-                        .frame(height: 18)
+                        .font(.system(size: 11))
+                        .frame(height: 12)
                     Text("\(Int(h.tempC.rounded()))°")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Color.mrInk1)
                     Text(RunWeatherRules.rainPercent(h.precipChance).map { "\($0)%" } ?? " ")
-                        .font(.caption2)
+                        .font(.system(size: 9))
                         .foregroundStyle(Theme.splitBarHi)
                 }
                 .lineLimit(1)
                 .fixedSize()
-                .frame(minWidth: 36)
-                .padding(.vertical, 4)
+                .frame(minWidth: 31)
+                .padding(.vertical, 2)
                 .background(
                     window?.hours.contains(h) == true ? Theme.violet.opacity(0.22) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 8))
+                    in: RoundedRectangle(cornerRadius: 6))
             }
         }
     }
