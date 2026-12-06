@@ -493,7 +493,6 @@ enum PhotoSlideComposition {
                 textAttrs[.strokeColor] = textUIColor
             }
             // 8방향 테두리: borderUIColor fill, 별도 borderAttrs (blur 0, lineJoin=round)
-            let borderOffset: CGFloat = clip.hasBorder ? fontSize * clip.textColor.borderOffsetFactor : 0
             let borderAttrs: [NSAttributedString.Key: Any]? = clip.hasBorder ? [
                 .font: uiFont,
                 .foregroundColor: clip.textColor.borderUIColor,
@@ -603,8 +602,7 @@ enum PhotoSlideComposition {
                     let drawOpts: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
                     if let ba = borderAttrs {
                         let bStr = NSAttributedString(string: str, attributes: ba)
-                        let o = borderOffset
-                        for (ox, oy): (CGFloat, CGFloat) in [(-o,-o),(o,-o),(-o,o),(o,o),(-o,0),(o,0),(0,-o),(0,o)] {
+                        drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
                             bStr.draw(with: rect.offsetBy(dx: ox, dy: oy), options: drawOpts, context: nil)
                         }
                     }
@@ -717,8 +715,7 @@ enum PhotoSlideComposition {
                             let lRect = CGRect(x: 0, y: 0, width: textMaxW, height: actualLineH)
                             if let ba = borderAttrs {
                                 let bStr = NSAttributedString(string: trimmed, attributes: ba)
-                                let o = borderOffset
-                                for (ox, oy): (CGFloat, CGFloat) in [(-o,-o),(o,-o),(-o,o),(o,o),(-o,0),(o,0),(0,-o),(0,o)] {
+                                drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
                                     bStr.draw(with: lRect.offsetBy(dx: ox, dy: oy), options: flyDrawOpts, context: nil)
                                 }
                             }
@@ -1501,7 +1498,6 @@ enum PhotoSlideComposition {
                 }
             }
             // 8방향 테두리 attrs (borderUIColor fill, blur 0, lineJoin=round) — §15.3
-            let tBorderOffset: CGFloat = titleStyle.outline ? tFontPx * titleStyle.textColor.borderOffsetFactor : 0
             let tBorderAttrs: [NSAttributedString.Key: Any]? = titleStyle.outline ? [
                 .font: tUIFont,
                 .foregroundColor: titleStyle.textColor.borderUIColor,
@@ -1524,8 +1520,7 @@ enum PhotoSlideComposition {
                 let tRect = CGRect(x: 0, y: 0, width: textMaxW, height: tLayerH)
                 if let ba = tBorderAttrs {
                     let bStr = NSAttributedString(string: videoTitle, attributes: ba)
-                    let o = tBorderOffset
-                    for (ox, oy): (CGFloat, CGFloat) in [(-o,-o),(o,-o),(-o,o),(o,o),(-o,0),(o,0),(0,-o),(0,o)] {
+                    drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
                         bStr.draw(in: tRect.offsetBy(dx: ox, dy: oy))
                     }
                 }

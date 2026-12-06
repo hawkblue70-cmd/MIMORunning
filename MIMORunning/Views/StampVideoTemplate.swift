@@ -49,7 +49,8 @@ func makeStampOverlayImage(data: StampData, vm: StampViewModel,
             safeTopInset: stampClipTextTopInset(data: data, showDate: cfg.showDate),
             safeBottomInset: 14 + StampShoeLabel.reserve(data.footerShoe),
             horizontalPadding: 14,
-            isStaticPreview: true
+            isStaticPreview: true,
+            softBorder: true
         )
         .frame(width: textW, height: textH)
         // 3×로 렌더 → 미리보기(화면 3×)와 동일한 폰트 메트릭스 → 줄바꿈 일치 보장
@@ -340,7 +341,8 @@ private struct StampVideoTextOverlay: View {
                 safeTopInset: topInset,
                 safeBottomInset: 14 + extraBottomInset,
                 horizontalPadding: 14,
-                isStaticPreview: true
+                isStaticPreview: true,
+                softBorder: true
             )
             .frame(width: kClipW, height: geo.size.height)
             .id("\(photoIndex)-\(loopCounter)")

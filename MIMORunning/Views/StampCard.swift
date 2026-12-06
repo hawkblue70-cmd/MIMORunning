@@ -256,6 +256,28 @@ struct StampShoeLabel: View {
 
 /// 스탬프 테두리 두께(pt). 처음엔 문구 테두리 최소값(0.8)과 같게 했으나 실기기에서 두꺼워 보여 0.6 → 0.5로(2026-10-11).
 let stampOutlineOffset: CGFloat = 0.5
+/// 테두리 농도·그림자 — 스탬프와 스탬프 문구가 같이 쓴다(2026-12-07, 진한 검정이 너무 많아 희미하게)
+let stampOutlineOpacity: Double = 0.25
+let stampOutlineShadowOpacity: Double = 0.2
+let stampOutlineShadowRadius: CGFloat = 0.6
+
+/// UIKit 출력(영상·사진 슬라이드)의 문구·제목 테두리 — SwiftUI 쪽(stampOutline·EffectTextView)과 같은 설정(2026-12-07).
+/// 8방향 복사본을 한 묶음(transparency layer)으로 그려 농도·그림자를 한 번만 건다 — 복사본끼리 겹쳐 진해지지 않게.
+/// `pxPerPt`: 300pt 카드 기준 배율(vScale = W/300). 두께 = stampOutlineOffset × pxPerPt.
+func drawSoftTextBorder(in ctx: CGContext, pxPerPt: CGFloat, drawAt: (CGFloat, CGFloat) -> Void) {
+    let o = stampOutlineOffset * pxPerPt
+    ctx.saveGState()
+    ctx.setAlpha(CGFloat(stampOutlineOpacity))
+    // CG blur ≈ SwiftUI shadow radius × 2
+    ctx.setShadow(offset: .zero, blur: stampOutlineShadowRadius * 2 * pxPerPt,
+                  color: UIColor.black.withAlphaComponent(CGFloat(stampOutlineShadowOpacity)).cgColor)
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+    for (ox, oy): (CGFloat, CGFloat) in [(-o,-o),(o,-o),(-o,o),(o,o),(-o,0),(o,0),(0,-o),(0,o)] {
+        drawAt(ox, oy)
+    }
+    ctx.endTransparencyLayer()
+    ctx.restoreGState()
+}
 
 extension View {
     // fill = 텍스트 주색(경로선과 동일), outline = 외곽색(경로 케이싱과 동일).
@@ -278,8 +300,8 @@ extension View {
             }
             // 2026-12-07: 진한 테두리는 작은 글씨(7~9pt)에서 글자를 까맣게 덮어 이상해 보였다(사용자).
             // 테두리는 아주 희미하게(25%) + 좁은 그림자 한 겹(20%·0.6pt, 더 흐리고 덜 퍼지게) — 흐린 하늘 위에서 흰 글자 가장자리만 살짝 잡아 준다.
-            .opacity(0.25)
-            .shadow(color: outline.opacity(0.2), radius: 0.6, x: 0, y: 0)
+            .opacity(stampOutlineOpacity)
+            .shadow(color: outline.opacity(stampOutlineShadowOpacity), radius: stampOutlineShadowRadius, x: 0, y: 0)
             .accessibilityHidden(true)
         }
     }
@@ -687,8 +709,9 @@ struct StampCard: View {
             hasBorder: stampTextHasBorder,
             syntheticBoldStroke: stampTextFont.syntheticBoldStroke(for: fontSize),
             borderColor: stampTextHasBorder ? stampTextColor.borderSwiftColor : .clear,
-            borderOffset: stampTextHasBorder ? max(0.8, fontSize * stampTextColor.borderOffsetFactor) : 0,
-            isStaticPreview: true
+            borderOffset: stampTextHasBorder ? stampOutlineOffset : 0,
+            isStaticPreview: true,
+            softBorder: true
         )
     }
 
@@ -700,8 +723,20 @@ struct StampCard: View {
         }
     }
 
-    @ViewBuilder
+    /// 스탬프 한 장 — 글자마다 테두리 복사본 8개·반투명·그림자가 붙어 조각이 수백 개라,
+    /// 그대로 두면 스크롤할 때마다 매 프레임 따로 합성돼 버벅였다(2026-12-07).
+    /// drawingGroup으로 한 장의 텍스처로 굳혀 스크롤은 그 한 장만 움직이게 한다.
+    /// 기울어진 스탬프·테두리가 굳히는 영역 밖으로 잘리지 않게 둘레 여유(pad)를 두고 되돌린다 — 레이아웃 크기는 그대로.
     private func stampContent(fill: Color, outline: Color, scale: CGFloat, topClearance: CGFloat = 0) -> some View {
+        let pad: CGFloat = 24
+        return stampContentBody(fill: fill, outline: outline, scale: scale, topClearance: topClearance)
+            .padding(pad)
+            .drawingGroup()
+            .padding(-pad)
+    }
+
+    @ViewBuilder
+    private func stampContentBody(fill: Color, outline: Color, scale: CGFloat, topClearance: CGFloat = 0) -> some View {
         switch template {
         case .passportStamp:
             StampPassportView(data: data, fill: fill, outline: outline, scale: scale,

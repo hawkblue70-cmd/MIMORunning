@@ -932,7 +932,8 @@ struct ShareCardScreen: View {
                         cardWidthOverride: vidW,
                         safeTopInset: stampClipTextTopInset(data: stampPreviewData, showDate: stampVM.showDate),
                         safeBottomInset: 14 + StampShoeLabel.reserve(stampPreviewData.footerShoe),
-                        isStaticPreview: true
+                        isStaticPreview: true,
+                        softBorder: true
                     )
                     .frame(width: vidW, height: 375)
                     .clipped()
@@ -4383,7 +4384,8 @@ struct ShareCardScreen: View {
                             cardHeightOverride: textH,
                             // 211pt 미리보기 좌표 → 300pt 출력 좌표 (54 × 300/211 ≈ 77)
                             safeTopInset: stampClipTextTopInset(data: stampPreviewData, showDate: stampVM.showDate) * textW / previewVidW,
-                            isStaticPreview: true
+                            isStaticPreview: true,
+                            softBorder: true
                         )
                         .frame(width: textW, height: textH)
                         let r = ImageRenderer(content: v)

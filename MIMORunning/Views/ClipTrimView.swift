@@ -550,7 +550,7 @@ struct ClipTrimSheet: View {
                     flyDirection:     recipe.flyDirection,
                     syntheticBoldStroke: recipe.fontChoice.syntheticBoldStroke(for: base),
                     borderColor:  recipe.hasBorder ? recipe.textColor.borderSwiftColor : .clear,
-                    borderOffset: recipe.hasBorder ? max(0.8, base * recipe.textColor.borderOffsetFactor) : 0
+                    borderOffset: recipe.hasBorder ? stampOutlineOffset * previewScale : 0
                 )
                 .padding(.horizontal, 20 * previewScale)
                 .frame(width: w, height: clipContentH, alignment: recipe.position.alignment)
@@ -577,7 +577,7 @@ struct ClipTrimSheet: View {
                     let tHasBorder   = titleStyle.outline
                     let tBorderColor = titleStyle.textColor.borderSwiftColor
                     let tFont        = titleStyle.fontChoice.swiftUIFont(size: tFontSize)
-                    let tBorderOff: CGFloat = tHasBorder ? max(0.8, tFontSize * titleStyle.textColor.borderOffsetFactor) : 0
+                    let tBorderOff: CGFloat = tHasBorder ? stampOutlineOffset * tPS : 0
                     // 채움 Text (합성 볼드 포함, 테두리 없을 때만)
                     let tBaseText: Text = {
                         guard !tHasBorder && tSynStroke != 0 else {
@@ -593,7 +593,7 @@ struct ClipTrimSheet: View {
                         if tHasBorder {
                             let o = tBorderOff
                             ZStack {
-                                Group {
+                                ZStack {
                                     Text(videoTitle).font(tFont).foregroundStyle(tBorderColor).offset(x: -o, y: -o)
                                     Text(videoTitle).font(tFont).foregroundStyle(tBorderColor).offset(x:  o, y: -o)
                                     Text(videoTitle).font(tFont).foregroundStyle(tBorderColor).offset(x: -o, y:  o)
@@ -603,6 +603,9 @@ struct ClipTrimSheet: View {
                                     Text(videoTitle).font(tFont).foregroundStyle(tBorderColor).offset(x:  0, y: -o)
                                     Text(videoTitle).font(tFont).foregroundStyle(tBorderColor).offset(x:  0, y:  o)
                                 }
+                                .opacity(stampOutlineOpacity)
+                                .shadow(color: tBorderColor.opacity(stampOutlineShadowOpacity),
+                                        radius: stampOutlineShadowRadius * tPS, x: 0, y: 0)
                                 tBaseText
                             }
                         } else {

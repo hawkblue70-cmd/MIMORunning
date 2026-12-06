@@ -145,7 +145,7 @@ enum OneLinerTextColor: String, CaseIterable, Codable {
 
     var borderUIColor: UIColor { .black }
 
-    /// 테두리 두께 = 폰트 크기 × 이 값. 글자를 8방향으로 복제해 만들므로 실제로는 양쪽으로 퍼진다.
+    /// (2026-12-07부터 미사용 — 모든 문구 테두리는 stampOutlineOffset × 카드 폭/300) 테두리 두께 = 폰트 크기 × 이 값. 글자를 8방향으로 복제해 만들므로 실제로는 양쪽으로 퍼진다.
     /// 0.055는 40pt 글자에서 사방 2.2pt(= 글자가 4.4pt 두꺼워짐)로, 경로 영상처럼 글자가 커지면
     /// 테두리가 글자 모양을 갉아먹었다.
     var borderOffsetFactor: CGFloat { 0.040 }
@@ -275,6 +275,9 @@ struct EffectTextView: View {
     var borderColor:      Color         = .clear
     var borderOffset:     CGFloat       = 0     // 호출측: max(1.5, baseFontSize * 0.10)
     var isStaticPreview: Bool          = false
+    /// 테두리를 스탬프와 같게 희미하게(농도·그림자) — 2026-12-07부터 문구 입력하는 모든 곳 기본값.
+    /// 두께는 호출측이 stampOutlineOffset × (카드 폭/300) 전달
+    var softBorder: Bool               = true
 
     @State private var opacity:     Double    = 1.0
     @State private var popAppeared: Bool      = false
@@ -323,7 +326,8 @@ struct EffectTextView: View {
         let o = borderOffset
         baseText(string)
             .background {
-                Group {
+                // ZStack: 농도를 8개 복사본에 한 번만 건다(Group이면 복사본마다 따로 걸려 겹친 곳이 진해진다)
+                ZStack {
                     borderText(string).offset(x: -o, y: -o)
                     borderText(string).offset(x:  o, y: -o)
                     borderText(string).offset(x: -o, y:  o)
@@ -333,6 +337,9 @@ struct EffectTextView: View {
                     borderText(string).offset(x:  0, y: -o)
                     borderText(string).offset(x:  0, y:  o)
                 }
+                .opacity(softBorder ? stampOutlineOpacity : 1)
+                .shadow(color: softBorder ? borderColor.opacity(stampOutlineShadowOpacity) : .clear,
+                        radius: softBorder ? stampOutlineShadowRadius : 0, x: 0, y: 0)
             }
     }
 
