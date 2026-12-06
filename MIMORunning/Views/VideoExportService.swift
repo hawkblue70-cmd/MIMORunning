@@ -978,7 +978,7 @@ struct VideoExportService {
         pStyle.lineSpacing = lineSpacing
         pStyle.alignment   = nsAlign
 
-        let textUIColor = textColor.uiColor
+        let textUIColor = textColor.uiColor(bordered: false)   // 이 경로는 테두리 없음
         let textAttrs: [NSAttributedString.Key: Any] = [
             .font: uiFont, .foregroundColor: textUIColor, .paragraphStyle: pStyle
         ]
@@ -1304,7 +1304,7 @@ struct VideoExportService {
         pStyle.lineSpacing = lineSpacing
         pStyle.alignment   = nsAlign
 
-        let textUIColor = textColor.uiColor
+        let textUIColor = textColor.uiColor(bordered: false)   // 이 경로는 테두리 없음
         let textAttrs: [NSAttributedString.Key: Any] = [
             .font: uiFont, .foregroundColor: textUIColor, .paragraphStyle: pStyle
         ]
@@ -1900,7 +1900,7 @@ struct VideoExportService {
             }()
             let pStyle = NSMutableParagraphStyle()
             pStyle.lineSpacing = lineSpacing; pStyle.alignment = nsAlign
-            let textUIColor = clip.textColor.uiColor
+            let textUIColor = clip.textColor.uiColor(bordered: clip.hasBorder)
             var textAttrs: [NSAttributedString.Key: Any] = [
                 .font: uiFont, .foregroundColor: textUIColor, .paragraphStyle: pStyle
             ]
@@ -2010,7 +2010,7 @@ struct VideoExportService {
                     let drawOpts: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
                     if let ba = borderAttrs {
                         let bStr = NSAttributedString(string: str, attributes: ba)
-                        drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
+                        drawSoftTextBorder(in: ctx.cgContext, fontPx: fontSize, pxPerPt: vScale) { ox, oy in
                             bStr.draw(with: rect.offsetBy(dx: ox, dy: oy), options: drawOpts, context: nil)
                         }
                     }
@@ -2121,7 +2121,7 @@ struct VideoExportService {
                             let lRect = CGRect(x: 0, y: 0, width: textMaxW, height: actualLineH)
                             if let ba = borderAttrs {
                                 let bStr = NSAttributedString(string: trimmed, attributes: ba)
-                                drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
+                                drawSoftTextBorder(in: ctx.cgContext, fontPx: fontSize, pxPerPt: vScale) { ox, oy in
                                     bStr.draw(with: lRect.offsetBy(dx: ox, dy: oy), options: flyDrawOpts, context: nil)
                                 }
                             }
@@ -2290,7 +2290,7 @@ struct VideoExportService {
         if !videoTitle.isEmpty {
             let tFontPx  = OneLinerFont.basePt * titleStyle.fontChoice.sizeScale * titleStyle.sizeLevel.scale * vScale
             let tUIFont  = titleStyle.fontChoice.uiFont(size: tFontPx)
-            let tUIColor = titleStyle.textColor.uiColor
+            let tUIColor = titleStyle.textColor.uiColor(bordered: titleStyle.outline)
             let nsAlign: NSTextAlignment = {
                 switch titleStyle.position {
                 case .topLeading, .leading, .bottomLeading:    return .left
@@ -2333,7 +2333,7 @@ struct VideoExportService {
                 let tRect = CGRect(x: 0, y: 0, width: textMaxW, height: tLayerH)
                 if let ba = tBorderAttrs {
                     let bStr = NSAttributedString(string: videoTitle, attributes: ba)
-                    drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
+                    drawSoftTextBorder(in: ctx.cgContext, fontPx: tFontPx, pxPerPt: vScale) { ox, oy in
                         bStr.draw(in: tRect.offsetBy(dx: ox, dy: oy))
                     }
                 }

@@ -144,8 +144,7 @@ struct StampStoryRenderView: View {
                     cardHeightOverride: renderHeight,
                     safeTopInset: stampStoryTextTopInset(renderHeight: renderHeight, data: data, showDate: resolved.showDate),
                     safeBottomInset: 20 + StampShoeLabel.reserve(data.footerShoe),
-                    isStaticPreview: true,
-                    softBorder: true
+                    isStaticPreview: true
                 )
             }
 
@@ -254,8 +253,7 @@ struct StampAnimPreviewCard: View {
                     cardHeightOverride: renderHeight,
                     safeTopInset: stampStoryTextTopInset(renderHeight: renderHeight, data: data, showDate: cfg.showDate),
                     safeBottomInset: 20 + StampShoeLabel.reserve(data.footerShoe),
-                    isStaticPreview: true,
-                    softBorder: true
+                    isStaticPreview: true
                 )
                 .scaleEffect(scaleFor(textVisible, mode: cfg.textEntranceMode))
                 .offset(offsetFor(textVisible, mode: cfg.textEntranceMode, dir: cfg.textFlyDirection))

@@ -78,9 +78,6 @@ struct OneLinerCard: View {
     /// 정지 미리보기 모드: 텍스트를 즉시 전체 표시. 타이핑 딜레이·페이드인·슬라이드인 없음.
     /// Placeable/OneLiner 영상 정지 상태에서 사용 — 실제 애니메이션은 재생 시 CALayer가 담당.
     var isStaticPreview: Bool = false
-    /// 스탬프 문구 — 스탬프와 같은 좌표계라 두께를 stampOutlineOffset 그대로. false(원라이너)는 카드 폭/300 배율.
-    /// 농도·그림자는 둘 다 같다(EffectTextView 기본값)
-    var softBorder: Bool = false
 
     // PDT metric chips (pace / distance / time / heartrate)
     var metricPace:      Bool = false
@@ -495,16 +492,15 @@ struct OneLinerCard: View {
                     EffectTextView(
                         text: text, font: fontChoice.swiftUIFont(size: baseFontSize),
                         lineSpacing: lineSpacing, alignment: textAlignment,
-                        color: textColor.color,
+                        color: textColor.color(bordered: hasBorder),
                         appearanceMode: appearanceMode,
                         decorEffect: decorEffect,
                         hasBorder: hasBorder,
                         flyDirection: flyDirection,
                         syntheticBoldStroke: fontChoice.syntheticBoldStroke(for: baseFontSize),
                         borderColor: hasBorder ? textColor.borderSwiftColor : .clear,
-                        borderOffset: hasBorder ? stampOutlineOffset * (softBorder ? 1 : cardWScale) : 0,
-                        isStaticPreview: isStaticPreview,
-                        softBorder: softBorder
+                        borderOffset: hasBorder ? baseFontSize * textOutlineFactor : 0,
+                        isStaticPreview: isStaticPreview
                     )
                     .padding(.horizontal, horizontalPadding ?? 14)
                     .padding(.top, textTopInset)
@@ -555,7 +551,7 @@ struct OneLinerCard: View {
     /// 제목 채움 Text (테두리 없을 때 합성 볼드 포함).
     private func makeTitleBaseText(_ string: String, fontSize: CGFloat) -> Text {
         let synStroke = titleStyle.fontChoice.syntheticBoldStroke(for: fontSize)
-        let tColor    = titleStyle.textColor.color
+        let tColor    = titleStyle.textColor.color(bordered: titleStyle.outline)
         let tFont     = titleStyle.fontChoice.swiftUIFont(size: fontSize)
         guard synStroke != 0 else {
             return Text(string).font(tFont).foregroundStyle(tColor)
@@ -577,7 +573,7 @@ struct OneLinerCard: View {
     @ViewBuilder
     private func makeTitleView(_ string: String, fontSize: CGFloat) -> some View {
         let hasBorder = titleStyle.outline
-        let o: CGFloat = hasBorder ? stampOutlineOffset * cardWScale : 0
+        let o: CGFloat = hasBorder ? fontSize * textOutlineFactor : 0
         if hasBorder {
             ZStack {
                 ZStack {
@@ -701,16 +697,15 @@ struct OneLinerCard: View {
                 EffectTextView(
                     text: clipText, font: fontChoice.swiftUIFont(size: baseFontSize),
                     lineSpacing: lineSpacing, alignment: tAlign,
-                    color: textColor.color,
+                    color: textColor.color(bordered: hasBorder),
                     appearanceMode: appearanceMode,
                     decorEffect: decorEffect,
                     hasBorder: hasBorder,
                     flyDirection: flyDirection,
                     syntheticBoldStroke: fontChoice.syntheticBoldStroke(for: baseFontSize),
                     borderColor: hasBorder ? textColor.borderSwiftColor : .clear,
-                    borderOffset: hasBorder ? stampOutlineOffset * (softBorder ? 1 : cardWScale) : 0,
-                    isStaticPreview: isStaticPreview,
-                    softBorder: softBorder
+                    borderOffset: hasBorder ? baseFontSize * textOutlineFactor : 0,
+                    isStaticPreview: isStaticPreview
                 )
             }
         }

@@ -482,7 +482,7 @@ enum PhotoSlideComposition {
             let pStyle = NSMutableParagraphStyle()
             pStyle.lineSpacing = lineSpacing
             pStyle.alignment   = nsAlign
-            let textUIColor = clip.textColor.uiColor
+            let textUIColor = clip.textColor.uiColor(bordered: clip.hasBorder)
             var textAttrs: [NSAttributedString.Key: Any] = [
                 .font: uiFont, .foregroundColor: textUIColor, .paragraphStyle: pStyle
             ]
@@ -602,7 +602,7 @@ enum PhotoSlideComposition {
                     let drawOpts: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
                     if let ba = borderAttrs {
                         let bStr = NSAttributedString(string: str, attributes: ba)
-                        drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
+                        drawSoftTextBorder(in: ctx.cgContext, fontPx: fontSize, pxPerPt: vScale) { ox, oy in
                             bStr.draw(with: rect.offsetBy(dx: ox, dy: oy), options: drawOpts, context: nil)
                         }
                     }
@@ -715,7 +715,7 @@ enum PhotoSlideComposition {
                             let lRect = CGRect(x: 0, y: 0, width: textMaxW, height: actualLineH)
                             if let ba = borderAttrs {
                                 let bStr = NSAttributedString(string: trimmed, attributes: ba)
-                                drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
+                                drawSoftTextBorder(in: ctx.cgContext, fontPx: fontSize, pxPerPt: vScale) { ox, oy in
                                     bStr.draw(with: lRect.offsetBy(dx: ox, dy: oy), options: flyDrawOpts, context: nil)
                                 }
                             }
@@ -1477,7 +1477,7 @@ enum PhotoSlideComposition {
         if !videoTitle.isEmpty {
             let tFontPx  = OneLinerFont.basePt * titleStyle.fontChoice.sizeScale * titleStyle.sizeLevel.scale * vScale
             let tUIFont  = titleStyle.fontChoice.uiFont(size: tFontPx)
-            let tUIColor = titleStyle.textColor.uiColor
+            let tUIColor = titleStyle.textColor.uiColor(bordered: titleStyle.outline)
             let pStyle2  = NSMutableParagraphStyle()
             pStyle2.alignment = {
                 switch titleStyle.position {
@@ -1520,7 +1520,7 @@ enum PhotoSlideComposition {
                 let tRect = CGRect(x: 0, y: 0, width: textMaxW, height: tLayerH)
                 if let ba = tBorderAttrs {
                     let bStr = NSAttributedString(string: videoTitle, attributes: ba)
-                    drawSoftTextBorder(in: ctx.cgContext, pxPerPt: vScale) { ox, oy in
+                    drawSoftTextBorder(in: ctx.cgContext, fontPx: tFontPx, pxPerPt: vScale) { ox, oy in
                         bStr.draw(in: tRect.offsetBy(dx: ox, dy: oy))
                     }
                 }

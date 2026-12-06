@@ -111,20 +111,46 @@ enum OneLinerTextColor: String, CaseIterable, Codable {
     var color: Color {
         switch self {
         case .white:  return .white
-        case .violet: return Color(hex: "A48BFF")   // 2026-10-11 5E35B1 → 밝게(사진 위 가독성)
+        case .violet: return Color(hex: "D0C2FF")   // 2026-10-11 5E35B1→A48BFF, 2026-12-07 →D0C2FF(밝기 0.34→0.59, 금·라임과 같은 수준 — 흐린 하늘 위에서 묻힘)
         case .gold:   return Color(hex: "FFC74D")
         case .lime:   return Theme.power
-        case .blue:   return Color(hex: "5AB0FF")   // 2026-10-11 1976D2 → 밝게
+        case .blue:   return Color(hex: "9ED3FF")   // 2026-10-11 1976D2→5AB0FF, 2026-12-07 →9ED3FF(밝기 0.40→0.61)
         }
     }
 
     var uiColor: UIColor {
         switch self {
         case .white:  return .white
-        case .violet: return UIColor(red: 0xA4/255.0, green: 0x8B/255.0, blue: 0xFF/255.0, alpha: 1)
+        case .violet: return UIColor(red: 0xD0/255.0, green: 0xC2/255.0, blue: 0xFF/255.0, alpha: 1)
         case .gold:   return UIColor(red: 0xFF/255.0, green: 0xC7/255.0, blue: 0x4D/255.0, alpha: 1)
         case .lime:   return UIColor(red: 0xA3/255.0, green: 0xE6/255.0, blue: 0x35/255.0, alpha: 1)
-        case .blue:   return UIColor(red: 0x5A/255.0, green: 0xB0/255.0, blue: 0xFF/255.0, alpha: 1)
+        case .blue:   return UIColor(red: 0x9E/255.0, green: 0xD3/255.0, blue: 0xFF/255.0, alpha: 1)
+        }
+    }
+
+    /// 실제 렌더 색 — 테두리 유무로 고른다(2026-12-07).
+    /// 테두리 있음 = 밝은 색(`color`, 희미한 검정 테두리가 가장자리를 잡아 줌).
+    /// 테두리 없음 = 채도 높은 색(같은 색상, 채도 0.6~0.94) — 테두리 없이 밝은 사진 위에서 색 자체로 구분되게(사용자 요청).
+    /// 흰색은 두 경우 같다. 색 칩(스와치)은 `color` 그대로. 파랑은 스탬프 블루(StampSwatch.blue)와 같은 값.
+    func color(bordered: Bool) -> Color {
+        guard !bordered else { return color }
+        switch self {
+        case .white:  return .white
+        case .violet: return Color(hex: "9166FF")   // 채도 0.24(테두리) / 0.60
+        case .gold:   return Color(hex: "FFBA1A")   // 0.70 → 0.90
+        case .lime:   return Color(hex: "9EF20F")   // 0.77 → 0.94
+        case .blue:   return StampSwatch.blue       // 2E9BFF, 0.82
+        }
+    }
+
+    func uiColor(bordered: Bool) -> UIColor {
+        guard !bordered else { return uiColor }
+        switch self {
+        case .white:  return .white
+        case .violet: return UIColor(red: 0x91/255.0, green: 0x66/255.0, blue: 0xFF/255.0, alpha: 1)
+        case .gold:   return UIColor(red: 0xFF/255.0, green: 0xBA/255.0, blue: 0x1A/255.0, alpha: 1)
+        case .lime:   return UIColor(red: 0x9E/255.0, green: 0xF2/255.0, blue: 0x0F/255.0, alpha: 1)
+        case .blue:   return UIColor(red: 0x2E/255.0, green: 0x9B/255.0, blue: 0xFF/255.0, alpha: 1)
         }
     }
 
@@ -276,7 +302,7 @@ struct EffectTextView: View {
     var borderOffset:     CGFloat       = 0     // 호출측: max(1.5, baseFontSize * 0.10)
     var isStaticPreview: Bool          = false
     /// 테두리를 스탬프와 같게 희미하게(농도·그림자) — 2026-12-07부터 문구 입력하는 모든 곳 기본값.
-    /// 두께는 호출측이 stampOutlineOffset × (카드 폭/300) 전달
+    /// 두께는 호출측이 글자 크기 × textOutlineFactor 전달
     var softBorder: Bool               = true
 
     @State private var opacity:     Double    = 1.0

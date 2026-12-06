@@ -260,12 +260,16 @@ let stampOutlineOffset: CGFloat = 0.5
 let stampOutlineOpacity: Double = 0.25
 let stampOutlineShadowOpacity: Double = 0.2
 let stampOutlineShadowRadius: CGFloat = 0.6
+/// 문구·제목 테두리 두께 = 글자 크기 × 이 값(2026-12-07 사용자 "작게 하면 테두리도 작게").
+/// 중간 크기(300pt 카드 15pt)에서 스탬프와 같은 0.5pt — 소 0.4 · 대 0.67 · 특대 0.92pt.
+/// 글자 크기에 카드 폭 배율이 이미 들어 있어 미리보기·출력이 같은 비율이 된다. 스탬프 숫자·라벨은 0.5pt 고정.
+let textOutlineFactor: CGFloat = stampOutlineOffset / 15
 
 /// UIKit 출력(영상·사진 슬라이드)의 문구·제목 테두리 — SwiftUI 쪽(stampOutline·EffectTextView)과 같은 설정(2026-12-07).
 /// 8방향 복사본을 한 묶음(transparency layer)으로 그려 농도·그림자를 한 번만 건다 — 복사본끼리 겹쳐 진해지지 않게.
-/// `pxPerPt`: 300pt 카드 기준 배율(vScale = W/300). 두께 = stampOutlineOffset × pxPerPt.
-func drawSoftTextBorder(in ctx: CGContext, pxPerPt: CGFloat, drawAt: (CGFloat, CGFloat) -> Void) {
-    let o = stampOutlineOffset * pxPerPt
+/// `fontPx`: 글자 크기(px) — 두께 = fontPx × textOutlineFactor. `pxPerPt`: 300pt 카드 기준 배율(vScale = W/300), 그림자용.
+func drawSoftTextBorder(in ctx: CGContext, fontPx: CGFloat, pxPerPt: CGFloat, drawAt: (CGFloat, CGFloat) -> Void) {
+    let o = fontPx * textOutlineFactor
     ctx.saveGState()
     ctx.setAlpha(CGFloat(stampOutlineOpacity))
     // CG blur ≈ SwiftUI shadow radius × 2
@@ -703,13 +707,13 @@ struct StampCard: View {
             font: stampTextFont.swiftUIFont(size: fontSize),
             lineSpacing: fontSize * 0.1,
             alignment: textAlign,
-            color: stampTextColor.color,
+            color: stampTextColor.color(bordered: stampTextHasBorder),
             appearanceMode: .typing,
             decorEffect: .none,
             hasBorder: stampTextHasBorder,
             syntheticBoldStroke: stampTextFont.syntheticBoldStroke(for: fontSize),
             borderColor: stampTextHasBorder ? stampTextColor.borderSwiftColor : .clear,
-            borderOffset: stampTextHasBorder ? stampOutlineOffset : 0,
+            borderOffset: stampTextHasBorder ? fontSize * textOutlineFactor : 0,
             isStaticPreview: true,
             softBorder: true
         )

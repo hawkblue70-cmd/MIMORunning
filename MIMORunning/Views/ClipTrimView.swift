@@ -543,14 +543,14 @@ struct ClipTrimSheet: View {
                     font:           recipe.fontChoice.boldSwiftUIFont(size: base),
                     lineSpacing:    base * 0.1,
                     alignment:      align,
-                    color:          recipe.textColor.color,
+                    color:          recipe.textColor.color(bordered: recipe.hasBorder),
                     appearanceMode:   recipe.appearanceMode,
                     decorEffect:      recipe.decorEffect,
                     hasBorder:        recipe.hasBorder,
                     flyDirection:     recipe.flyDirection,
                     syntheticBoldStroke: recipe.fontChoice.syntheticBoldStroke(for: base),
                     borderColor:  recipe.hasBorder ? recipe.textColor.borderSwiftColor : .clear,
-                    borderOffset: recipe.hasBorder ? stampOutlineOffset * previewScale : 0
+                    borderOffset: recipe.hasBorder ? base * textOutlineFactor : 0
                 )
                 .padding(.horizontal, 20 * previewScale)
                 .frame(width: w, height: clipContentH, alignment: recipe.position.alignment)
@@ -572,12 +572,12 @@ struct ClipTrimSheet: View {
                         default: return .center
                         }
                     }()
-                    let tColor       = titleStyle.textColor.color
+                    let tColor       = titleStyle.textColor.color(bordered: titleStyle.outline)
                     let tSynStroke   = titleStyle.fontChoice.syntheticBoldStroke(for: tFontSize)
                     let tHasBorder   = titleStyle.outline
                     let tBorderColor = titleStyle.textColor.borderSwiftColor
                     let tFont        = titleStyle.fontChoice.swiftUIFont(size: tFontSize)
-                    let tBorderOff: CGFloat = tHasBorder ? stampOutlineOffset * tPS : 0
+                    let tBorderOff: CGFloat = tHasBorder ? tFontSize * textOutlineFactor : 0
                     // 채움 Text (합성 볼드 포함, 테두리 없을 때만)
                     let tBaseText: Text = {
                         guard !tHasBorder && tSynStroke != 0 else {
