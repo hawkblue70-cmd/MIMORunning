@@ -237,7 +237,9 @@ struct StampControlsView: View {
                         let pos = gridRows[row][col]
                         let isSel = vm.stampTextPosition == pos
                         Button {
-                            withAnimation(.easeInOut(duration: 0.15)) { vm.stampTextPosition = pos }
+                            // 2026-12-07: 애니메이션으로 옮기면 정렬(좌·중·우)은 순간 바뀌고 테두리 복사본 9벌의 프레임만 보간돼 버벅였다
+                            // → 스탬프 위치 그리드처럼 즉시 이동
+                            vm.stampTextPosition = pos
                         } label: {
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(isSel ? Theme.violet : Color(hex: "26262E"))

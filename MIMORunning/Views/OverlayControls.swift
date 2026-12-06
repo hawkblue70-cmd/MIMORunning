@@ -82,7 +82,9 @@ struct OverlayControlsView: View {
                         let isSel = current == pos
                         let isBlocked = blocked.contains(pos)
                         Button {
-                            withAnimation(.easeInOut(duration: 0.15)) { vm.setPosition(pos, for: target) }
+                            // 문구는 애니메이션하면 정렬이 순간 바뀌며 버벅인다 → 즉시 이동(스탬프 문구와 같음, 2026-12-07)
+                            if target == .text { vm.setPosition(pos, for: target) }
+                            else { withAnimation(.easeInOut(duration: 0.15)) { vm.setPosition(pos, for: target) } }
                         } label: {
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(isSel ? Theme.violet : Color(hex: "26262E"))

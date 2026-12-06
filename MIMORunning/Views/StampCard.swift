@@ -202,6 +202,13 @@ struct StampDateLabel: View {
     static func string(for date: Date) -> String {
         "\(date.cardDateString) \(date.cardTimeString)"
     }
+    /// 날짜 라벨(+날씨 줄) 아래 끝 — 위쪽 문구가 이 아래에서 시작하도록(2026-12-07, 날씨 줄과 문구 겹침)
+    /// 8pt 줄 ≈ 10pt, 줄 간격 2pt
+    static func bottom(top: CGFloat, hasWeather: Bool) -> CGFloat {
+        top + (hasWeather ? 22 : 10)
+    }
+    /// 문구와 날짜 라벨 사이 간격
+    static let textGap: CGFloat = 8
 }
 
 /// 스탬프 카드 맨 오른쪽 아래 러닝화 라벨 — 날짜 라벨과 같은 글자·색·그림자.
@@ -254,6 +261,10 @@ extension View {
                         .offset(x: dirs[i].0 * o, y: dirs[i].1 * o)
                 }
             }
+            // 2026-12-07: 진한 테두리는 작은 글씨(7~9pt)에서 글자를 까맣게 덮어 이상해 보였다(사용자).
+            // 테두리는 아주 희미하게(25%) + 좁은 그림자 한 겹(20%·0.6pt, 더 흐리고 덜 퍼지게) — 흐린 하늘 위에서 흰 글자 가장자리만 살짝 잡아 준다.
+            .opacity(0.25)
+            .shadow(color: outline.opacity(0.2), radius: 0.6, x: 0, y: 0)
             .accessibilityHidden(true)
         }
     }
@@ -605,9 +616,11 @@ struct StampCard: View {
             if !renderOnlyStamp, !stampText.isEmpty {
                 // 문구도 워드마크 M의 왼쪽 선에 맞춤 (스탬프와 동일 기준)
                 let textSideInset = 14 + MIMOWordmark.inkLeadingInset(size: 11)
+                // 날짜 아래 날씨 줄(우측 상단)이 있으면 위쪽 문구가 그 줄에 붙지 않게 간격을 더한다(2026-12-07)
+                let weatherGap: CGFloat = data.weatherText != nil ? 10 : 0
                 let textPadded = textOverlay
                     .padding(EdgeInsets(
-                        top: stampTextPosition.isTop ? topInset : 14,
+                        top: stampTextPosition.isTop ? topInset + weatherGap : 14,
                         leading: textSideInset, bottom: 14 + shoeReserve, trailing: textSideInset))
                 VStack(spacing: 0) {
                     if !stampTextPosition.isTop    { Spacer(minLength: 0) }
