@@ -48,10 +48,8 @@ nonisolated func stampBackgroundIsBright(photo: UIImage?, position: CardPosition
 /// 스탬프 사진·애니 카드의 문구 위 여백 — 로고(+대회 뱃지) 아래, 날짜·날씨 줄(우측 상단, top 22) 아래 중 더 낮은 쪽.
 /// 미리보기(StampAnimPreviewCard)와 출력(StampStoryRenderView)이 같은 값을 쓴다(§5.8). 2026-12-07 날씨 줄과 문구 겹침 수정.
 func stampStoryTextTopInset(renderHeight: CGFloat, data: StampData, showDate: Bool) -> CGFloat {
-    let base = (renderHeight > 400 ? 77 : 42) + StampHeaderMark.extraTopInset(data.raceName)
-    guard showDate, data.date != nil else { return base }
-    let dateBottom = StampDateLabel.bottom(top: 14 + 8, hasWeather: data.weatherText != nil)
-    return max(base, dateBottom + StampDateLabel.textGap)
+    stampTextTopInset(base: (renderHeight > 400 ? 77 : 42) + StampHeaderMark.extraTopInset(data.raceName),
+                      dateTop: 14 + 8, data: data, showDate: showDate)
 }
 
 /// 스탬프 카드 스토리 미리보기·출력 공용 뷰.

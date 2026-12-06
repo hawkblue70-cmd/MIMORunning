@@ -930,7 +930,7 @@ struct ShareCardScreen: View {
                         showWordmark: false,
                         cardHeightOverride: 375,
                         cardWidthOverride: vidW,
-                        safeTopInset: 54 + StampHeaderMark.extraTopInset(stampPreviewData.raceName),
+                        safeTopInset: stampClipTextTopInset(data: stampPreviewData, showDate: stampVM.showDate),
                         safeBottomInset: 14 + StampShoeLabel.reserve(stampPreviewData.footerShoe),
                         isStaticPreview: true
                     )
@@ -4381,7 +4381,8 @@ struct ShareCardScreen: View {
                             showBackground: false,
                             showWordmark: false,
                             cardHeightOverride: textH,
-                            safeTopInset: 77 + StampHeaderMark.extraTopInset(stampPreviewData.raceName) * textW / previewVidW,
+                            // 211pt 미리보기 좌표 → 300pt 출력 좌표 (54 × 300/211 ≈ 77)
+                            safeTopInset: stampClipTextTopInset(data: stampPreviewData, showDate: stampVM.showDate) * textW / previewVidW,
                             isStaticPreview: true
                         )
                         .frame(width: textW, height: textH)

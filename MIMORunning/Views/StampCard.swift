@@ -211,6 +211,21 @@ struct StampDateLabel: View {
     static let textGap: CGFloat = 8
 }
 
+/// 스탬프 문구 위 여백 — 기본 여백(로고·대회 뱃지 아래)과 날짜·날씨 줄 아래+간격 중 더 낮은 쪽(2026-12-07).
+/// `dateTop`은 그 경로에서 StampDateLabel을 놓는 top 값(같은 좌표계).
+func stampTextTopInset(base: CGFloat, dateTop: CGFloat, data: StampData, showDate: Bool) -> CGFloat {
+    guard showDate, data.date != nil else { return base }
+    let dateBottom = StampDateLabel.bottom(top: dateTop, hasWeather: data.weatherText != nil)
+    return max(base, dateBottom + StampDateLabel.textGap)
+}
+
+/// 영상·슬라이드·경로 영상(211×375pt 기준) 문구 위 여백 — 미리보기·출력이 모두 이 값을 쓴다(§5.8).
+/// 날짜 라벨은 이 경로들에서 375×0.06 + 8 위치에 놓인다.
+func stampClipTextTopInset(data: StampData, showDate: Bool) -> CGFloat {
+    stampTextTopInset(base: 54 + StampHeaderMark.extraTopInset(data.raceName),
+                      dateTop: 375.0 * 0.06 + 8, data: data, showDate: showDate)
+}
+
 /// 스탬프 카드 맨 오른쪽 아래 러닝화 라벨 — 날짜 라벨과 같은 글자·색·그림자.
 /// 스탬프·문구는 `reserve`만큼 아래 여백을 더 잡아 이 줄과 겹치지 않는다(아래 줄에 있을 때만 의미가 있다).
 struct StampShoeLabel: View {

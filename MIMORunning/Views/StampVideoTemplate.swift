@@ -46,7 +46,7 @@ func makeStampOverlayImage(data: StampData, vm: StampViewModel,
             showWordmark: false,
             cardHeightOverride: textH,
             cardWidthOverride: textW,
-            safeTopInset: 54 + StampHeaderMark.extraTopInset(data.raceName),
+            safeTopInset: stampClipTextTopInset(data: data, showDate: cfg.showDate),
             safeBottomInset: 14 + StampShoeLabel.reserve(data.footerShoe),
             horizontalPadding: 14,
             isStaticPreview: true
@@ -297,8 +297,8 @@ private struct StampVideoTextOverlay: View {
     let isVideoPlaying: Bool
     let startDelay: Double
     let photoIndex: Int
-    /// 대회 뱃지만큼 문구를 아래로 (StampHeaderMark.extraTopInset)
-    var extraTopInset: CGFloat = 0
+    /// 문구 위 여백 — stampClipTextTopInset(로고·대회 뱃지·날짜·날씨 줄 아래)
+    var topInset: CGFloat = 54
     /// 러닝화 줄만큼 문구를 위로 (StampShoeLabel.reserve)
     var extraBottomInset: CGFloat = 0
 
@@ -337,7 +337,7 @@ private struct StampVideoTextOverlay: View {
                 showWordmark: false,
                 cardHeightOverride: geo.size.height,
                 cardWidthOverride: kClipW,
-                safeTopInset: 54 + extraTopInset,
+                safeTopInset: topInset,
                 safeBottomInset: 14 + extraBottomInset,
                 horizontalPadding: 14,
                 isStaticPreview: true
@@ -425,7 +425,7 @@ struct AnimatedStampPreviewCard: View {
                     isVideoPlaying: isVideoPlaying,
                     startDelay: stampDur,
                     photoIndex: currentPhotoIndex,
-                    extraTopInset: StampHeaderMark.extraTopInset(data.raceName),
+                    topInset: stampClipTextTopInset(data: data, showDate: cfg.showDate),
                     extraBottomInset: StampShoeLabel.reserve(data.footerShoe)
                 )
             }
