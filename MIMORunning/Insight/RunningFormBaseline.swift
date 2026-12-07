@@ -839,6 +839,9 @@ enum FormBaselineEngine {
     // MARK: Private — Cache
 
     private static func loadFromCache() -> RunningFormBaseline? {
+        // 이미 읽은 유효 캐시(peekFromCache·saveToCache가 채움)면 UserDefaults JSON을 다시 디코드하지 않는다.
+        // 만료·버전 판정은 호출자(loadOrCompute)가 그대로 한다.
+        if case .some(.some(let m)) = memo { return m }
         guard let data = UserDefaults.standard.data(forKey: cacheKey) else { return nil }
         return try? JSONDecoder().decode(RunningFormBaseline.self, from: data)
     }

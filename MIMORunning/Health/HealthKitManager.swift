@@ -838,14 +838,21 @@ class HealthKitManager {
         ), for: id)
     }
 
+    /// 폼 캐시 사전 메모 — 러닝 상세 진입마다(formInputs·폼 백필 확인) 전체 JSON을 메인 스레드에서 다시
+    /// 디코드하던 것을 한 번만. 이 키에 쓰는 곳은 saveFormCacheDict 하나라 거기서 함께 갱신한다.
+    @ObservationIgnored private var formCacheDictMemo: [String: CachedFormMetrics]? = nil
+
     private func loadFormCacheDict() -> [String: CachedFormMetrics] {
+        if let memo = formCacheDictMemo { return memo }
         guard let data = UserDefaults.standard.data(forKey: Self.formCacheKey),
               let dict = try? JSONDecoder().decode([String: CachedFormMetrics].self, from: data)
-        else { return [:] }
+        else { formCacheDictMemo = [:]; return [:] }
+        formCacheDictMemo = dict
         return dict
     }
 
     private func saveFormCacheDict(_ dict: [String: CachedFormMetrics]) {
+        formCacheDictMemo = dict
         guard let data = try? JSONEncoder().encode(dict) else { return }
         UserDefaults.standard.set(data, forKey: Self.formCacheKey)
     }
@@ -4281,8 +4288,12 @@ class HealthKitManager {
         return file.points.map { ($0.date, $0.value) }
     }
 
+    /// 런 기반 지표 이력 캐시를 비운 횟수 — 이력에서 만든 결과를 메모하는 곳(상세 폼 추세)의 키에 쓴다
+    @ObservationIgnored private(set) var runningMetricHistoryGeneration = 0
+
     /// 새 런 추가 시 호출 — 런 기반 메트릭 캐시 삭제
     func invalidateRunningMetricHistoryCache() {
+        runningMetricHistoryGeneration += 1
         let runningMetrics: [TrendMetric] = [.cadence, .power, .groundContactTime, .strideLength, .verticalOscillation, .vo2Max, .hrRecovery1, .easyEffortPace]
         for metric in runningMetrics {
             try? FileManager.default.removeItem(at: metricHistoryCacheURL(metric, usePounds: false))

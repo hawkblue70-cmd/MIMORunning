@@ -990,6 +990,13 @@ struct ActivityDetailView: View {
             print("[Baseline:뷰] 대회 제외 \(excludedRaceInputs.count)건 — 판별 기준: raceDetector.isConfirmed||workoutType==.race")
             if !excludedRaceInputs.isEmpty { print("[Baseline:뷰] 대회 제외 목록: \(excludedDesc)") }
             #endif
+            // 폼 추세는 러닝·기록 수가 같으면 같은 결과 — 지난 진입 결과를 바로 쓴다(1년치 케이던스·GCT 다시 읽기 생략)
+            let shiftsKey = formShiftsMemoKey
+            if let m = ActivityFormShiftsMemo.store[activity.id], m.key == shiftsKey {
+                formShifts = m.shifts
+                formRunCadenceResidual = m.residual
+                isFormShiftsPending = false
+            }
             Task {
                 // 대회(confirmed race)는 baseline 계산에서 제외 — 마라톤 페이스가 느린 구간 왜곡 방지
                 let baseline = await FormBaselineEngine.loadOrCompute(inputs: nonRaceInputs,
@@ -998,10 +1005,13 @@ struct ActivityDetailView: View {
                 print("[Baseline:뷰] 결과 bands=\(baseline.bands.count)")
                 #endif
                 formBaseline = baseline
+                guard isFormShiftsPending else { return }   // 메모로 이미 채움
                 let formResult = await computeFormShifts()
                 formShifts = formResult.shifts
                 formRunCadenceResidual = formResult.runCadenceResidual
                 isFormShiftsPending = false
+                ActivityFormShiftsMemo.store[activity.id] = .init(key: shiftsKey, shifts: formResult.shifts,
+                                                                  residual: formResult.runCadenceResidual)
             }
             Task {
                 isInsightBackfilling = true
@@ -1457,6 +1467,12 @@ struct ActivityDetailView: View {
         runInsights = result.insights
         runSegmentSource = result.segmentSource
         runFadeStartKm = result.fadeStartKm
+    }
+
+    /// 폼 추세 메모 키 — computeFormShifts 재료(엔진 러닝·지표 이력 디스크 캐시)가 바뀌는 때:
+    /// 러닝 수 변화, 지표 이력 캐시 비움(세대 번호). 언어 무관.
+    private var formShiftsMemoKey: String {
+        "\(engine.runs.count)|\(manager.activities.count)|\(manager.runningMetricHistoryGeneration)"
     }
 
     /// 폼 추세(케이던스·GCT)와 함께 **이 러닝**의 케이던스 잔차를 돌려준다 — 추세 문단 마무리 문장용.
@@ -1961,6 +1977,13 @@ private struct DetailHeader: View {
 enum ActivityHeadlineMemo {
     struct Entry { let key: String; let headline: RunHeadline?; let digest: [TabDigest.Block] }
     static var store: [String: Entry] = [:]
+}
+
+/// 러닝별 폼 추세 결과 메모(앱 실행 중 메모리만) — 상세 진입마다 1년치 지표 이력을 디스크에서 읽어 잔차를 다시 계산하지 않게.
+@MainActor
+enum ActivityFormShiftsMemo {
+    struct Entry { let key: String; let shifts: [MRFormShift]; let residual: Double? }
+    static var store: [UUID: Entry] = [:]
 }
 
 // MARK: - Insight placeholder card
