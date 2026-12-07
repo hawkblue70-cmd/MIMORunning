@@ -73,6 +73,55 @@ extension InsightSummaryContextSource {
     }
 }
 
+extension InsightSummaryContextSource {
+    /// 총평 Context 재료의 지문 — 같으면 총평 줄·밸런스 스냅샷이 같다(메모 키, 성능 전용).
+    /// 다른 러닝의 유형(분류 백필)은 이 러닝 앞 12주 유형 목록으로, 그 밖의 재료는 개수·대표값으로 잡는다.
+    var summaryInputKey: String {
+        let typeFP: String = {
+            guard let fn = workoutTypeFn else { return "-" }
+            let from = activity.date.addingTimeInterval(-84 * 86400)
+            return history.lazy
+                .filter { $0.type == .running && $0.date >= from && $0.date <= activity.date }
+                .map { fn($0.id).map { "\($0)" } ?? "?" }
+                .joined(separator: ",")
+        }()
+        let zones = hrZones.map { "\($0.id):\(Int(($0.fraction * 1000).rounded()))" }.joined(separator: ",")
+        let shifts = formShifts.map { "\(Int(($0.delta * 1000).rounded()))" }.joined(separator: ",")
+        let d = detail.map { "\($0.hrZones.count)|\($0.avgCadence ?? -1)" } ?? "nil"
+        let effort = effortIndex.map { "\($0.user.hashValue)|\($0.apple.count)|\($0.resolve(activity.id)?.value ?? -1)" } ?? "nil"
+        let heat = heatHRModel.map { "\($0.ok)-\($0.bpmPerC)" } ?? "nil"
+        let ease = easyPaceLookup.map { "\($0.paceSec)-\($0.n)" } ?? "nil"
+        return [
+            activity.id.uuidString, AppLanguage.shared.current.rawValue,
+            "\(history.count)|\(history.last?.date.timeIntervalSince1970 ?? 0)", typeFP, zones,
+            "\(hrSamples.count)|\(hrSamples.last?.bpm ?? 0)",
+            "\(formBaseline?.computedAt.timeIntervalSince1970 ?? 0)", shifts, d, effort, heat,
+            "\(age ?? -1)|\(isMale.map { "\($0)" } ?? "-")|\(hrMax ?? 0)", ease,
+            "\(planPhase ?? "-")|\(planWeekKm ?? -1)|\(plannedPointToday)|\(planWeekHasPoint)",
+            "\(hrvNights.count)|\(hrvNights.last?.value ?? 0)",
+            "\(raceDetailFn != nil)|\(hrZonesFn != nil)",
+        ].joined(separator: "#")
+    }
+}
+
+/// 인사이트 탭 카드의 무거운 계산 결과 메모(앱 실행 중 메모리만) — 같은 러닝을 다시 열거나
+/// 화면이 다시 그려질 때 같은 입력이면 다시 계산하지 않는다. 값은 항상 원래 계산 함수의 결과다.
+/// `busy`(유형 분류·존 캐시 백필 중)에 만든 값은 잠정으로 표시해, 백필이 끝난 뒤 한 번 다시 계산한다
+/// — 다른 러닝의 존 캐시가 키에 다 담기지 않으므로.
+@MainActor
+enum InsightTabMemo {
+    private struct Entry { let key: String; let value: Any; let provisional: Bool }
+    private static var store: [String: Entry] = [:]
+
+    static func value<T>(_ slot: String, key: String, busy: Bool = false, _ compute: () -> T) -> T {
+        // 같은 키면 그대로 — 단 백필 중에 만든(잠정) 값은 백필이 끝난 뒤 한 번 다시 계산한다
+        if let e = store[slot], e.key == key, busy || !e.provisional, let v = e.value as? T { return v }
+        let v = compute()
+        store[slot] = Entry(key: key, value: v, provisional: busy)
+        return v
+    }
+}
+
 extension RunInsightTabCard: InsightSummaryContextSource {}
 extension RhythmInsightCard: InsightSummaryContextSource {}
 extension InsightExportSheet: InsightSummaryContextSource {}
@@ -1112,9 +1161,29 @@ struct RunInsightTabCard: View {
         }
     }
 
+    /// 폼 탭이 기록 전체에서 뽑는 값들 — 폼 탭이 보이는 동안 본문마다 다시 계산하던 것을 메모로(성능 전용).
+    private struct FormHistoryValues {
+        let typicalKm: Double?; let hasGap: Bool; let fatigue: String?; let temperatures: [Double]
+    }
+    private var formHistoryValues: FormHistoryValues {
+        let effort = effortIndex.map { "\($0.user.hashValue)|\($0.apple.count)" } ?? "nil"
+        let key = "\(history.count)|\(history.last?.date.timeIntervalSince1970 ?? 0)|\(effort)"
+        return InsightTabMemo.value("\(activity.id)|formHistory", key: key) {
+            FormHistoryValues(
+                typicalKm: typicalRunDistanceKm,
+                hasGap: TabDigestForm.hasRecentGap(activity: activity, history: history),
+                fatigue: RunSummaryBuilder.fatigueContext(activity: activity, history: history, effortIndex: effortIndex),
+                temperatures: history.compactMap { $0.temperatureC })
+        }
+    }
+
     /// 밸런스 탭 스냅샷 — 총평과 같은 Context(`summaryContext` 하나). 본문에서 한 번만 부른다.
+    /// 본문이 다시 그려질 때마다(어느 탭이든) 총평 입력 전체를 다시 만들던 것을 입력 지문 메모로(성능 전용).
     private var balanceSnapshot: BalanceSnapshot? {
-        BalanceTabCard.snapshot(context: summaryContext, vo2Points: vo2Points)
+        let key = summaryInputKey + "#\(vo2Points.count)|\(vo2Points.last?.value ?? 0)"
+        return InsightTabMemo.value("\(activity.id)|balance", key: key, busy: isBackfilling || isClassifying) {
+            BalanceTabCard.snapshot(context: summaryContext, vo2Points: vo2Points)
+        }
     }
 
     private func visibleTabs(hasBalance: Bool) -> [InsightTabKind] {
@@ -1185,7 +1254,8 @@ struct RunInsightTabCard: View {
                 planWeekHasPoint: planWeekHasPoint,
                 recoveryShape: recoveryShape,
                 recoveryResult: recoveryResult,
-                recoveryBands: recoveryBands, shoeName: shoeName
+                recoveryBands: recoveryBands,
+                inputsBusy: isBackfilling || isClassifying, shoeName: shoeName
             )
         case .form:
             let formCadence: Int? = {
@@ -1195,7 +1265,7 @@ struct RunInsightTabCard: View {
                 guard !cads.isEmpty else { return detail?.avgCadence }
                 return Int((Double(cads.reduce(0, +)) / Double(cads.count)).rounded())
             }()
-            let hasFormGap = TabDigestForm.hasRecentGap(activity: activity, history: history)
+            let formHist = formHistoryValues
             RunFormCardView(
                 activity: activity,
                 splits: detail?.splits ?? [],
@@ -1208,16 +1278,16 @@ struct RunInsightTabCard: View {
                 workoutType: workoutTypeFn?(activity.id) ?? .general,
                 intervalSegments: detail?.intervalSegments ?? [],
                 hrSamples: hrSamples,
-                typicalDistanceKm: typicalRunDistanceKm,
+                typicalDistanceKm: formHist.typicalKm,
                 heatModel: heatModel,
                 heatHRModel: heatHRModel,
                 formShifts: formShifts,
                 runCadenceResidual: formRunCadenceResidual,
-                hasRecentGap: hasFormGap,
+                hasRecentGap: formHist.hasGap,
                 weatherSnapshot: weatherSnapshot,
-                fatigueContext: RunSummaryBuilder.fatigueContext(activity: activity, history: history, effortIndex: effortIndex),
+                fatigueContext: formHist.fatigue,
                 easyZoneFraction: TabDigestRhythm.easyLowZoneFraction(zones: hrZones),
-                historicalTemperatures: history.compactMap { $0.temperatureC }, shoeName: shoeName
+                historicalTemperatures: formHist.temperatures, shoeName: shoeName
             )
         case .performance:
             PerformanceInsightCard(
@@ -1740,6 +1810,8 @@ private struct RhythmInsightCard: View {
     var recoveryBands: MRRecoveryBands? = nil
     /// 내보내기 카드는 총평 5줄만 그린다(펼침 없음) — 앱 화면은 기본값(true)으로 탭하면 펼쳐진다.
     var summaryAllowsExpansion: Bool = true
+    /// 유형 분류·존 캐시 백필 중 — 이때 만든 총평 메모는 잠정(백필 뒤 다시 계산)
+    var inputsBusy: Bool = false
     @Environment(\.insightCompact) private var compact
 
     @State private var heroBadge: AchievementBadgeKind? = nil
@@ -1850,6 +1922,10 @@ private struct RhythmInsightCard: View {
             _summaryCache = summaryLines
         }
         .onChange(of: effortIndex?.user.count) { _, _ in
+            _summaryCache = summaryLines
+        }
+        .onChange(of: inputsBusy) { _, _ in
+            // 백필 중 만든 잠정 총평을 끝난 뒤의 값으로(메모가 같은 키·확정이면 계산 없음)
             _summaryCache = summaryLines
         }
     }
@@ -2668,8 +2744,11 @@ private struct RhythmInsightCard: View {
 
     /// 총평 줄 — 입력 조립은 `RunSummaryBuilder` 하나만 쓴다(§5.8: 리듬 카드·공유 카드가 같은 문장을 보게).
     /// 2줄 미만이면 기존 한 줄 칩으로 폴백(그 판단은 body에서).
+    /// 입력 지문이 같으면 지난 계산(같은 러닝 재진입 포함)을 그대로 쓴다(성능 전용).
     private var summaryLines: [RunSummaryLine] {
-        RunSummaryBuilder.lines(summaryContext)
+        InsightTabMemo.value("\(activity.id)|rhythmSummary", key: summaryInputKey, busy: inputsBusy) {
+            RunSummaryBuilder.lines(summaryContext)
+        }
     }
 
     private var oneLiner: String? {
