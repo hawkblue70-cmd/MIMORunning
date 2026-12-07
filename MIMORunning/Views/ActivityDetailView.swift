@@ -107,6 +107,12 @@ struct ActivityDetailView: View {
     @State private var headline: RunHeadline?
     /// 오늘의 인사이트 탭 요약 블록(리듬·폼·퍼포먼스) — 비면 맨 위 카드는 예전 사실·다음 줄을 그린다
     @State private var digest: [TabDigest.Block] = []
+    /// 지금 보이는 headline·digest를 만든 입력 키 — 같은 키면 다시 계산하지 않는다
+    @State private var shownHeadlineKey: String? = nil
+    /// 재료가 연달아 도착하는 동안 계산을 한 번으로 모으는 대기 작업
+    @State private var headlineTask: Task<Void, Never>? = nil
+    /// 폼 기준선·추세 계산 중 — 끝나기 전엔 캐시로 보여 준 요약을 중간값으로 덮지 않는다
+    @State private var isFormShiftsPending = true
     /// 러닝 하루 공유 카드 — 시트를 열 때 아침 제안을 한 번 조립해 둔다
     /// 러닝 하루 공유 카드 — 시트 내용을 이 값으로 띄운다(`sheet(item:)`).
     /// ⚠ `sheet(isPresented:)` + 별도 @State였을 때, 같은 탭 동작에서 값을 넣고 바로 띄우면
@@ -386,8 +392,45 @@ struct ActivityDetailView: View {
         "\(resolvedEffort?.value ?? 0)|\(effortIndex.user.count)|\(manager.activities.count)"
     }
 
+    /// 진입 직후 재료(상세·심박·존·폼 기준선·추세·카드 인사이트)가 비동기로 하나씩 도착하는 중인가
+    private var headlineInputsSettling: Bool {
+        isLoadingDetail || isLoadingChart || isComputingZones || isFormShiftsPending
+    }
+
+    /// 재계산 대기 트리거 — 입력 키 + 로딩 끝남(로딩이 끝나는 순간 키가 그대로여도 한 번 확인하게)
+    private var headlineTrigger: String { "\(headlineKey)#\(headlineInputsSettling ? 1 : 0)" }
+
+    /// 세션 메모리 캐시 키 — 러닝·언어별
+    private var headlineMemoID: String { "\(activity.id.uuidString)|\(AppLanguage.shared.current.rawValue)" }
+
+    /// 요약 계산 예약 — 성능 전용(판정·문구는 recomputeHeadline 그대로).
+    /// 예전엔 입력 키가 바뀔 때마다(진입 한 번에 8~10회) 총평·탭 요약 전체를 메인 스레드에서 동기 계산하고
+    /// 매번 0.3초 애니메이션으로 교체해 카드가 버벅이며 여러 번 바뀌었다.
+    /// ① 같은 러닝을 다시 열면 지난번 결과를 즉시 그린다 ② 같은 입력 키면 계산을 건너뛴다
+    /// ③ 재료가 연달아 오는 동안은 기다렸다 한 번만 계산한다 ④ 캐시를 보여 주는 중엔 로딩이 끝난 뒤의 값으로만 바꾼다.
+    private func scheduleHeadlineRecompute() {
+        guard activity.type == .running else {
+            headlineTask?.cancel(); headline = nil; digest = []; return
+        }
+        if shownHeadlineKey == nil, let memo = ActivityHeadlineMemo.store[headlineMemoID] {
+            headline = memo.headline; digest = memo.digest; shownHeadlineKey = memo.key
+        }
+        headlineTask?.cancel()
+        let key = headlineKey
+        guard key != shownHeadlineKey else { return }
+        let showingResult = shownHeadlineKey != nil
+        // 캐시로 그린 요약을 로딩 중간값으로 덮지 않는다 — 로딩이 끝나면 트리거가 바뀌어 다시 들어온다
+        if showingResult, headlineInputsSettling { return }
+        headlineTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(showingResult ? 150 : 250))
+            guard !Task.isCancelled else { return }
+            recomputeHeadline()
+        }
+    }
+
     private func recomputeHeadline() {
         guard activity.type == .running else { headline = nil; digest = []; return }
+        let key = headlineKey
         let ctx = summaryContext
         let input = RunSummaryBuilder.input(ctx)
         let lines = RunSummary.lines(input)
@@ -397,6 +440,8 @@ struct ActivityDetailView: View {
         if h != headline { withAnimation(.easeInOut(duration: 0.3)) { headline = h } }
         let d = computeDigest(context: ctx, input: input, lines: lines)
         if d != digest { withAnimation(.easeInOut(duration: 0.3)) { digest = d } }
+        shownHeadlineKey = key
+        ActivityHeadlineMemo.store[headlineMemoID] = .init(key: key, headline: h, digest: d)
     }
 
     /// 오늘의 인사이트 탭 요약 — 탭 카드들이 받는 것과 같은 재료로 세 수집기를 부른다.
@@ -525,6 +570,7 @@ struct ActivityDetailView: View {
         .onDisappear {
             formBackfillTask?.cancel()
             effortRefreshTask?.cancel()
+            headlineTask?.cancel()
         }
     }
 
@@ -834,7 +880,7 @@ struct ActivityDetailView: View {
                 break
             }
         }
-        .onChange(of: headlineKey, initial: true) { _, _ in recomputeHeadline() }
+        .onChange(of: headlineTrigger, initial: true) { _, _ in scheduleHeadlineRecompute() }
         .onChange(of: hrSamples.count) { _, newCount in
             // 회복 로드는 HR 시리즈에만 의존한다 — 어느 경로로 채워지든 여기서 한 번 걸린다.
             // 예전엔 심박 패널 탭에 매달려 있었는데, 무관한 플래그(hrFetchDone)가 먼저 켜지면서
@@ -955,6 +1001,7 @@ struct ActivityDetailView: View {
                 let formResult = await computeFormShifts()
                 formShifts = formResult.shifts
                 formRunCadenceResidual = formResult.runCadenceResidual
+                isFormShiftsPending = false
             }
             Task {
                 isInsightBackfilling = true
@@ -1904,6 +1951,16 @@ private struct DetailHeader: View {
         }
         .padding(.horizontal, 16)
     }
+}
+
+// MARK: - 오늘의 인사이트 요약 메모(세션 메모리)
+
+/// 상세 화면이 마지막으로 계산한 오늘의 인사이트 요약 — 같은 러닝을 다시 열면 계산 없이 즉시 그린다.
+/// 입력 키를 함께 둬서 재료가 같으면 다시 계산하지 않고, 다르면 새로 계산해 덮어쓴다(값은 항상 recomputeHeadline 결과).
+@MainActor
+enum ActivityHeadlineMemo {
+    struct Entry { let key: String; let headline: RunHeadline?; let digest: [TabDigest.Block] }
+    static var store: [String: Entry] = [:]
 }
 
 // MARK: - Insight placeholder card
