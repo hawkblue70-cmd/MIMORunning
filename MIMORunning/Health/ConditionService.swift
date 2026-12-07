@@ -186,14 +186,41 @@ actor ConditionCache {
 // WeatherKit은 Apple 개발자 멤버십에 포함(월 50만 호출)되고, 기록 날씨는 2021-08-01부터 받을 수 있다(2026-10-19 교체).
 // 이미 캐시된 옛 Open-Meteo 값(ConditionCache)은 그대로 둔다 — 같은 시간대 값이라 표시 차이가 거의 없다.
 
+/// 날씨 조회 실패 기억(앱 실행 중 메모리만) — 실패한 러닝을 열 때마다 WeatherKit을 다시 부르지 않게 한다.
+/// 디스크에 남기지 않으므로 앱을 다시 켜면 한 번 더 시도한다(오프라인이던 기록이 나중에 채워지게).
+actor WeatherFailureGate {
+    static let shared = WeatherFailureGate()
+    private init() {}
+    /// 실패 뒤 다시 시도하기까지 기다리는 시간
+    static let retryInterval: TimeInterval = 10 * 60
+    private var lastFailure: [Int: Date] = [:]
+
+    func shouldTry(_ key: Int, now: Date = Date()) -> Bool {
+        guard let t = lastFailure[key] else { return true }
+        return now.timeIntervalSince(t) >= Self.retryInterval
+    }
+    func markFailed(_ key: Int, now: Date = Date()) { lastFailure[key] = now }
+    func clear(_ key: Int) { lastFailure[key] = nil }
+}
+
 struct ConditionService {
 
+    /// WeatherKit 기록 날씨가 시작되는 날(2021-08-01) — 이보다 앞선 러닝은 요청해도 늘 실패하므로 부르지 않는다.
+    static let weatherHistoryStart: Date = {
+        var c = DateComponents(); c.year = 2021; c.month = 8; c.day = 1
+        return Calendar(identifier: .gregorian).date(from: c) ?? .distantPast
+    }()
+
     /// 러닝 시작 시각이 든 1시간의 날씨. 좌표가 없거나, 조회 실패(네트워크·권한·2021-08 이전 기록)면 nil.
+    /// 실패한 시각은 앱 실행 중 10분 동안 다시 요청하지 않는다(WeatherFailureGate).
     static func fetchWeather(
         date: Date,
         coordinate: CLLocationCoordinate2D?
     ) async -> WeatherSnapshot? {
         guard let coord = coordinate else { return nil }
+        guard date >= weatherHistoryStart else { return nil }
+        let failKey = Int(date.timeIntervalSince1970)
+        guard await WeatherFailureGate.shared.shouldTry(failKey) else { return nil }
         let location = CLLocation(latitude: coord.latitude, longitude: coord.longitude)
         // 시작 시각 앞뒤 1시간 — 가장 가까운 시간대를 고른다
         let start = date.addingTimeInterval(-3600)
@@ -202,7 +229,8 @@ struct ConditionService {
             let hours = try await WeatherService.shared.weather(
                 for: location, including: .hourly(startDate: start, endDate: end))
             guard let h = hours.forecast.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })
-            else { return nil }
+            else { await WeatherFailureGate.shared.markFailed(failKey); return nil }
+            await WeatherFailureGate.shared.clear(failKey)
             return WeatherSnapshot(
                 tempC: h.temperature.converted(to: .celsius).value,
                 precipitation: h.precipitationAmount.converted(to: .millimeters).value,
@@ -212,6 +240,7 @@ struct ConditionService {
             #if DEBUG
             print("[날씨] WeatherKit 실패 \(date): \(error.localizedDescription)")
             #endif
+            await WeatherFailureGate.shared.markFailed(failKey)
             return nil
         }
     }

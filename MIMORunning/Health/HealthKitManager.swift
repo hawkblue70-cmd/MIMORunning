@@ -710,6 +710,8 @@ class HealthKitManager {
                         let cached = await ConditionCache.shared.condition(for: w.uuid)
                         // Skip only when weather is already stored
                         if let cached, cached.weather != nil { return }
+                        // WeatherKit 기록 날씨 이전 러닝 — 경로를 읽어 봐야 날씨를 못 받으므로 건너뛴다
+                        if w.startDate < ConditionService.weatherHistoryStart { return }
                         let coord = await self.fetchFirstCoordinate(for: w)
                         guard let coord else {
                             // No GPS → mark as tried so we don't re-query routes every launch
