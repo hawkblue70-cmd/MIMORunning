@@ -94,9 +94,14 @@ enum TabDigestForm {
 
         // MARK: 파생값 (옮김: RunFormCardView의 computed 프로퍼티)
 
+        /// 화면이 미리 계산해 넘긴 runGAP(같은 splits·고도) — nil이면 그 자리에서 계산한다.
+        /// bb·strideStat 등 파생값이 접근마다 GAP을 다시 계산하던 비용을 없앤다(성능 전용, 값 동일).
+        var precomputedRunGAP: Double?? = nil
+
         /// 이 러닝의 경사 조정 페이스. 기준선이 GAP으로 계산되므로 구간 조회도 GAP으로 한다.
         var runGAP: Double? {
-            GradeAdjustedPace.compute(splits: splits, altitudeProfile: altitudeProfile)
+            if let g = precomputedRunGAP { return g }
+            return GradeAdjustedPace.compute(splits: splits, altitudeProfile: altitudeProfile)
         }
 
         /// 판정용 페이스 구간 기준선

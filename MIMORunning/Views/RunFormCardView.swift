@@ -124,14 +124,39 @@ struct RunFormCardView: View {
 
     /// 판정 재료를 값으로 — 문장 판정(`TabDigestForm`)과 요약이 같은 계산을 쓴다.
     /// 3단계 결과는 넣지 않는다(파생값 조회마다 계산하지 않도록) — 필요한 판정은 `judgedInputs`.
+    /// 같은 입력이면 다시 계산하지 않는 파생값 보관함(성능 전용, 값 동일).
+    /// 본문 한 번에 `bb`가 수십 번 불리고, 그때마다 평지 환산 페이스(GAP)를 고도 전체로 다시 계산해
+    /// 폼 탭만 늦게 떴다. 참조형이라 본문에서 채워도 다시 그리기를 부르지 않는다.
+    private final class DerivedMemo {
+        var gapKey: String?; var gap: Double?
+        var phaseKey: String?; var phase: FormPhase.Result?
+    }
+    @State private var derived = DerivedMemo()
+
+    /// splits·고도 지문 — 한 러닝 화면 안에서 상세가 늦게 도착할 때만 바뀐다
+    private var routeDataKey: String {
+        "\(splits.count)|\(splits.last?.paceSecPerKm ?? 0)|\(splits.last?.distanceM ?? 0)|" +
+        "\(altitudeProfile.count)|\(altitudeProfile.last?.altitude ?? 0)|\(altitudeProfile.last?.distanceKm ?? 0)"
+    }
+
+    private var memoRunGAP: Double? {
+        let key = routeDataKey
+        if derived.gapKey == key { return derived.gap }
+        let g = GradeAdjustedPace.compute(splits: splits, altitudeProfile: altitudeProfile)
+        derived.gapKey = key; derived.gap = g
+        return g
+    }
+
     private var inputs: TabDigestForm.Inputs {
-        TabDigestForm.Inputs(activity: activity, splits: splits, avgCadence: avgCadence,
+        var x = TabDigestForm.Inputs(activity: activity, splits: splits, avgCadence: avgCadence,
                              avgStrideLength: avgStrideLength, avgGroundContactTime: avgGroundContactTime,
                              avgVerticalOscillation: avgVerticalOscillation, altitudeProfile: altitudeProfile,
                              baseline: baseline, workoutType: workoutType, intervalSegments: intervalSegments,
                              typicalKm: typicalDistanceKm, formShifts: formShifts, fatigueContext: fatigueContext,
                              phase: nil, hasRecentGap: hasRecentGap, runCadenceResidual: runCadenceResidual)
             .withEasyZone(easyZoneFraction)
+        x.precomputedRunGAP = .some(memoRunGAP)
+        return x
     }
 
     /// 3단계 결과까지 담은 입력 — 마무리 문장·장거리 폼 변화 판정용
@@ -218,8 +243,13 @@ struct RunFormCardView: View {
 
     /// 초·중·말 폼 형태 — 폼 카드·리듬 카드가 이 진입점 하나만 쓴다(`FormPhase.result`).
     private var formPhaseResult: FormPhase.Result? {
-        FormPhase.result(splits: splits, altitudeProfile: altitudeProfile,
-                         baseline: baseline, formShifts: formShifts, workoutType: workoutType)
+        let key = routeDataKey + "#\(baseline?.computedAt.timeIntervalSince1970 ?? -1)|\(workoutType)|" +
+            formShifts.map { "\($0.metric.key):\($0.delta)" }.joined(separator: ",")
+        if derived.phaseKey == key { return derived.phase }
+        let r = FormPhase.result(splits: splits, altitudeProfile: altitudeProfile,
+                                 baseline: baseline, formShifts: formShifts, workoutType: workoutType)
+        derived.phaseKey = key; derived.phase = r
+        return r
     }
 
     private var lineColor: Color { ink.fg(0.20) }
