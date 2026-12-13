@@ -86,7 +86,12 @@ enum ShareCard: Int, CaseIterable, Hashable {
 // MARK: - ShareCardScreen
 
 struct ShareCardScreen: View {
-    let activity: Activity
+    private let seedActivity: Activity
+    /// 칼로리·심박이 비어 있으면 매니저의 최신 값 — 워치 동기화가 늦게 와 카드를 보는 중에 채워진다(2026-12-13)
+    var activity: Activity {
+        guard seedActivity.calories == nil || seedActivity.avgHeartRate == nil, let m = manager else { return seedActivity }
+        return m.activities.first { $0.id == seedActivity.id } ?? seedActivity
+    }
     let detail: ActivityDetail?
     let insight: InsightResult?
     var manager: HealthKitManager? = nil
@@ -435,7 +440,7 @@ struct ShareCardScreen: View {
     init(activity: Activity, detail: ActivityDetail?, insight: InsightResult?, manager: HealthKitManager? = nil,
          condition: ActivityCondition? = nil, summaryLines: [RunSummaryLine] = [],
          balance: BalanceSnapshot? = nil) {
-        self.activity = activity
+        self.seedActivity = activity
         self.detail = detail
         self.insight = insight
         self.manager = manager

@@ -54,8 +54,19 @@ enum DetailPanel: String, CaseIterable {
 // MARK: - ActivityDetailView
 
 struct ActivityDetailView: View {
-    let activity: Activity
+    private let seedActivity: Activity
     var manager: HealthKitManager
+    /// 들어올 때 받은 러닝 — 칼로리·심박이 비어 있으면 매니저의 최신 값을 본다(워치 동기화가 늦게 와 나중에 채워짐, 2026-12-13).
+    /// 둘 다 있으면 조회하지 않는다.
+    var activity: Activity {
+        guard seedActivity.calories == nil || seedActivity.avgHeartRate == nil else { return seedActivity }
+        return manager.activities.first { $0.id == seedActivity.id } ?? seedActivity
+    }
+
+    init(activity: Activity, manager: HealthKitManager) {
+        self.seedActivity = activity
+        self.manager = manager
+    }
 
     @State private var detail: ActivityDetail?
     @State private var insight: InsightResult?

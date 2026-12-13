@@ -10,6 +10,10 @@ private final class LocationBatch: @unchecked Sendable {
     var locations: [CLLocation] = []
 }
 
+/// `HKWorkout.totalEnergyBurned`(지원 중단 표시)를 경고 없이 읽기 위한 통로 — HealthKitManager.legacyTotalEnergy
+private protocol LegacyWorkoutEnergy { var totalEnergyBurned: HKQuantity? { get } }
+extension HKWorkout: LegacyWorkoutEnergy {}
+
 @Observable
 @MainActor
 class HealthKitManager {
@@ -527,9 +531,11 @@ class HealthKitManager {
     /// SwiftData 마이그레이션 이슈 없는 UserDefaults 기반 체크 집합
     /// v2 — 예전에는 심박만 복구했다. 칼로리까지 보게 바뀌었으므로 키를 올려
     /// 이미 "확정"으로 표시된 활동도 한 번 더 지나가게 한다.
+    /// v3(2026-12-13) — 워치 동기화가 늦게 와 칼로리가 빈 채 "확정"된 러닝을 한 번 더 본다(워크아웃 총 칼로리 폴백 추가와 함께).
+    private static let repairedIDsKey = "mimo.repairedIDs.v3"
     private var repairedWorkoutIDs: Set<String> {
-        get { Set(UserDefaults.standard.stringArray(forKey: "mimo.repairedIDs.v2") ?? []) }
-        set { UserDefaults.standard.set(Array(newValue), forKey: "mimo.repairedIDs.v2") }
+        get { Set(UserDefaults.standard.stringArray(forKey: Self.repairedIDsKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: Self.repairedIDsKey) }
     }
 
     /// 심박 또는 칼로리가 비어 있고 아직 repair 시도 안 한 활동을 최대 20개씩 재조회.
@@ -565,18 +571,18 @@ class HealthKitManager {
             if calories == nil { calories = await resolveCalories(for: workout) }
 
             guard activity.avgHeartRate == nil else {
-                finalizeRepair(for: activity.id, hr: nil, calories: calories)
+                finalizeRepairOrWait(activity, workout: workout, hr: nil, calories: calories)
                 continue
             }
             // 1차: 워크아웃 연결 샘플 (Apple Watch 정상 기록)
             if let hr = await queryAvgHeartRate(workout: workout) {
-                finalizeRepair(for: activity.id, hr: hr, calories: calories)
+                finalizeRepairOrWait(activity, workout: workout, hr: hr, calories: calories)
                 continue
             }
             // 2차: 시간 범위 기반 — 서드파티 앱 독립 기록 커버
             switch await queryAvgHeartRateByTimeRange(start: workout.startDate, end: workout.endDate) {
-            case .found(let hr): finalizeRepair(for: activity.id, hr: hr, calories: calories)
-            case .notFound:      finalizeRepair(for: activity.id, hr: nil, calories: calories)  // 진짜 없음 → 영구 확정
+            case .found(let hr): finalizeRepairOrWait(activity, workout: workout, hr: hr, calories: calories)
+            case .notFound:      finalizeRepairOrWait(activity, workout: workout, hr: nil, calories: calories)  // 진짜 없음 → 영구 확정(방금 끝난 러닝은 기다림)
             case .failed:        break                                        // 일시적 실패 → 다음 실행 재시도
             }
         }
@@ -584,6 +590,25 @@ class HealthKitManager {
 
     /// 심박·칼로리 업데이트(있으면) + repairedWorkoutIDs 마킹
     private func finalizeRepair(for activityID: UUID, hr: Int?, calories: Double?) {
+        applyRepairedMetrics(for: activityID, hr: hr, calories: calories)
+        var repaired = repairedWorkoutIDs
+        repaired.insert(activityID.uuidString)
+        repairedWorkoutIDs = repaired
+    }
+
+    /// 방금 끝난 러닝이 아직 심박·칼로리가 비어 있으면 확정하지 않고 늦게 오는 동기화를 기다린다. 그 밖엔 확정.
+    private func finalizeRepairOrWait(_ activity: Activity, workout: HKWorkout, hr: Int?, calories: Double?) {
+        let stillMissing = (hr ?? activity.avgHeartRate) == nil || (calories ?? activity.calories) == nil
+        if stillMissing && Self.isWithinLateSyncWindow(workout) {
+            applyRepairedMetrics(for: activity.id, hr: hr, calories: calories)
+            watchLateSync(workout)
+        } else {
+            finalizeRepair(for: activity.id, hr: hr, calories: calories)
+        }
+    }
+
+    /// 심박·칼로리 업데이트(있으면) — 확정 표시는 하지 않는다
+    private func applyRepairedMetrics(for activityID: UUID, hr: Int?, calories: Double?) {
         if let idx = activities.firstIndex(where: { $0.id == activityID }) {
             let a = activities[idx]
             let newHR  = hr ?? a.avgHeartRate
@@ -601,9 +626,78 @@ class HealthKitManager {
                 #endif
             }
         }
-        var repaired = repairedWorkoutIDs
-        repaired.insert(activityID.uuidString)
-        repairedWorkoutIDs = repaired
+    }
+
+    // MARK: - 늦게 오는 워치 동기화 (2026-12-13)
+
+    /// 워치 → 폰 동기화는 운동 기록·심박·활동 에너지를 따로 보낸다. 운동 기록이 먼저 와서 바로 계산하면
+    /// 칼로리(또는 심박)가 빈 채 저장되고 곧바로 "확정"돼 다시 보지 않았다(2026-12-13 다른 러너 5.00km, 칼로리 칸 없음).
+    /// 끝난 지 이 시간 안의 러닝은 빈 값을 확정하지 않고, 건강 앱에 활동 에너지·심박이 들어오는 대로 다시 계산한다.
+    static let lateSyncWindow: TimeInterval = 30 * 60
+
+    @ObservationIgnored private var lateSyncPending: [UUID: HKWorkout] = [:]
+    @ObservationIgnored private var lateSyncObservers: [HKObserverQuery] = []
+    @ObservationIgnored private var lateSyncRechecking = false
+
+    static func isWithinLateSyncWindow(_ workout: HKWorkout, now: Date = Date()) -> Bool {
+        now.timeIntervalSince(workout.endDate) < lateSyncWindow
+    }
+
+    /// 빈 값이 있는 방금 끝난 러닝을 지켜본다 — 활동 에너지·심박 관찰 쿼리를 켜고, 이미 도착했을 수 있으니 바로 한 번 다시 본다.
+    private func watchLateSync(_ workout: HKWorkout) {
+        lateSyncPending[workout.uuid] = workout
+        #if DEBUG
+        print("[늦은 동기화] 지켜봄 — \(workout.uuid.uuidString.prefix(8)) · 대기 \(lateSyncPending.count)건")
+        #endif
+        if lateSyncObservers.isEmpty {
+            for id in [HKQuantityTypeIdentifier.activeEnergyBurned, .heartRate] {
+                let q = HKObserverQuery(sampleType: HKQuantityType(id), predicate: nil) { [weak self] _, completion, error in
+                    completion()
+                    guard error == nil else { return }
+                    Task { @MainActor in await self?.recheckLateSync() }
+                }
+                store.execute(q)
+                lateSyncObservers.append(q)
+            }
+        }
+        // 창이 끝나는 시점에 한 번 더 — 그때까지 안 오면 확정한다
+        let wait = max(1, Self.lateSyncWindow - Date().timeIntervalSince(workout.endDate))
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(wait + 1))
+            await self?.recheckLateSync()
+        }
+        Task { @MainActor in await self.recheckLateSync() }
+    }
+
+    /// 대기 중인 러닝의 심박·칼로리를 다시 조회해 채운다. 다 찼거나 창이 지나면 확정하고 대기에서 뺀다.
+    private func recheckLateSync() async {
+        guard !lateSyncRechecking, !lateSyncPending.isEmpty else { return }
+        lateSyncRechecking = true
+        defer { lateSyncRechecking = false }
+        for (id, workout) in lateSyncPending {
+            guard let a = activities.first(where: { $0.id == id }) else { lateSyncPending[id] = nil; continue }
+            var cal = a.calories
+            if cal == nil { cal = await resolveCalories(for: workout) }
+            var hr = a.avgHeartRate
+            if hr == nil { hr = await queryAvgHeartRate(workout: workout) }
+            if hr == nil, case .found(let v) = await queryAvgHeartRateByTimeRange(start: workout.startDate, end: workout.endDate) {
+                hr = v
+            }
+            let complete = cal != nil && hr != nil
+            if complete || !Self.isWithinLateSyncWindow(workout) {
+                finalizeRepair(for: id, hr: hr, calories: cal)
+                lateSyncPending[id] = nil
+                #if DEBUG
+                print("[늦은 동기화] 확정 — \(id.uuidString.prefix(8)) · 칼로리 \(cal.map { String(Int($0)) } ?? "없음") · 심박 \(hr.map(String.init) ?? "없음")")
+                #endif
+            } else {
+                applyRepairedMetrics(for: id, hr: hr, calories: cal)
+            }
+        }
+        if lateSyncPending.isEmpty {
+            lateSyncObservers.forEach { store.stop($0) }
+            lateSyncObservers.removeAll()
+        }
     }
 
     /// 시간 범위로 심박 조회 — 성공(빈 배열) vs 실패(에러) 구분
@@ -692,6 +786,11 @@ class HealthKitManager {
                           let idx = activities.firstIndex(where: { $0.id == enriched.id }) else { continue }
                     activities[idx] = enriched
                     saveToCache([CachedActivity(from: enriched)])
+                    // 방금 끝난 러닝인데 칼로리·심박이 비었으면 늦게 오는 워치 동기화를 기다린다
+                    if enriched.calories == nil || enriched.avgHeartRate == nil,
+                       let w = toEnrich.first(where: { $0.uuid == enriched.id }), Self.isWithinLateSyncWindow(w) {
+                        watchLateSync(w)
+                    }
                 }
             }
         }
@@ -2295,11 +2394,23 @@ class HealthKitManager {
             .sumQuantity()?.doubleValue(for: .kilocalorie())
     }
 
-    /// 칼로리 조회 — 연결 샘플 → 워크아웃 내장 합계 → 시간 범위(소스 하나). 없으면 nil.
+    /// 워크아웃 기록에 함께 저장된 총 칼로리(`totalEnergyBurned`, iOS 18에서 지원 중단 표시) — 운동 기록과 함께 오므로
+    /// 에너지 샘플이 아직 동기화되지 않았을 때 쓴다(2026-12-13). 지원 중단 경고는 이 함수에 가둔다.
+    private static func legacyTotalEnergy(_ workout: HKWorkout) -> Double? {
+        (workout as any LegacyWorkoutEnergy).totalEnergyBurned?.doubleValue(for: .kilocalorie())
+    }
+
+    /// 칼로리 조회 — 연결 샘플 → 워크아웃 내장 합계 → 워크아웃 총 칼로리 → 시간 범위(소스 하나). 없으면 nil.
     private func resolveCalories(for workout: HKWorkout) async -> Double? {
         let linked = await querySum(.activeEnergyBurned, unit: .kilocalorie(), workout: workout)
         if linked > 0 { return linked }
         if let embedded = embeddedCalories(workout), embedded > 0 { return embedded }
+        if let total = Self.legacyTotalEnergy(workout), total > 0 {
+            #if DEBUG
+            print("[칼로리] 워크아웃 총 칼로리 폴백으로 회수 = \(Int(total))kcal")
+            #endif
+            return total
+        }
         if case .value(let ranged) = await querySumProbeInRangeSingleSource(
             .activeEnergyBurned, unit: .kilocalorie(),
             from: workout.startDate, to: workout.endDate), ranged > 0 {
