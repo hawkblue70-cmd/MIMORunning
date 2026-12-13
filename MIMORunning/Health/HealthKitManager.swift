@@ -368,7 +368,8 @@ class HealthKitManager {
     // MARK: - Fetch (two-phase)
 
     // forced=true: 당기기 새로고침 등 명시적 요청. forced=false(기본): 완료 태그 있으면 캐시만 사용.
-    func fetchActivities(forced: Bool = false) async {
+    func fetchActivities(forced: Bool = false, bypassThrottle: Bool = false) async {
+        startWorkoutObserverIfNeeded()
         loadEffortMapIfNeeded()
         // 일회성 마이그레이션: 시간 범위 폴백 추가 이전에 저장된 부분적 HR 시리즈 캐시 삭제
         migrateHRSeriesCacheIfNeeded()
@@ -386,7 +387,7 @@ class HealthKitManager {
         // 5분 초과 시 웜캐시 갱신 허용 — 운동 완료 후 포그라운드 복귀 시 새 운동 감지
         let lastSync = UserDefaults.standard.object(forKey: "mimo.lastSyncedAt") as? Date
         let syncAge = lastSync.map { Date().timeIntervalSince($0) } ?? .infinity
-        if !forced, !activities.isEmpty, syncAge < 300 { return }
+        if !forced, !bypassThrottle, !activities.isEmpty, syncAge < 300 { return }
 
         guard !isFetchInProgress else { return }
         isFetchInProgress = true
@@ -628,6 +629,73 @@ class HealthKitManager {
         }
     }
 
+    // MARK: - 새 운동 자동 감지·상세 미리 계산 (2026-12-13)
+
+    /// 이 시간 안에 끝난 새 러닝은 상세를 미리 계산한다
+    static let prefetchRecentWindow: TimeInterval = 24 * 60 * 60
+    /// 러닝이 끝나고 이만큼 지난 뒤 미리 계산한다 — 워치 동기화가 보통 이 안에 끝난다
+    static let prefetchSettleSec: TimeInterval = 120
+
+    @ObservationIgnored private var workoutObserver: HKObserverQuery?
+    @ObservationIgnored private var workoutSyncRunning = false
+    @ObservationIgnored private var workoutSyncAgain = false
+    @ObservationIgnored private var prefetchedRunIDs: Set<UUID> = []
+
+    /// 건강 앱에 운동이 새로 들어오면 바로 목록에 올린다. 앱은 화면에 돌아올 때만 새 운동을 찾고, 5분 안에는 다시 찾지 않아
+    /// 러닝 직후 연 앱에 워치 기록이 늦게 도착하면 당겨서 새로고침하기 전까지 보이지 않았다(2026-12-13 사용자).
+    private func startWorkoutObserverIfNeeded() {
+        guard workoutObserver == nil, authorizationStatus == .authorized else { return }
+        let q = HKObserverQuery(sampleType: HKObjectType.workoutType(), predicate: nil) { [weak self] _, completion, error in
+            completion()
+            guard error == nil else { return }
+            Task { @MainActor in await self?.syncNewWorkouts() }
+        }
+        store.execute(q)
+        workoutObserver = q
+    }
+
+    /// 어제 0시 이후 운동 중 목록에 없는 것이 있으면 5분 제한 없이 증분 갱신한다. 없으면 아무것도 하지 않는다.
+    private func syncNewWorkouts() async {
+        if workoutSyncRunning { workoutSyncAgain = true; return }
+        workoutSyncRunning = true
+        defer { workoutSyncRunning = false }
+        repeat {
+            workoutSyncAgain = false
+            // 앱 시작 갱신이 도는 중이면 끝날 때까지 기다린다 — 그 사이 도착한 운동을 놓치지 않게
+            while isFetchInProgress { try? await Task.sleep(for: .milliseconds(500)) }
+            guard !activities.isEmpty else { return }
+            let since = Calendar.current.date(byAdding: .day, value: -1, to: Calendar.current.startOfDay(for: Date())) ?? Date()
+            guard let fetched = try? await queryWorkouts(since: since) else { return }
+            let known = Set(activities.map(\.id))
+            let newOnes = fetched.filter { !known.contains($0.uuid) }
+            #if DEBUG
+            print("[새 운동 감지] 어제부터 \(fetched.count)건 · 목록에 없는 운동 \(newOnes.count)건")
+            #endif
+            if !newOnes.isEmpty { await fetchActivities(bypassThrottle: true) }
+        } while workoutSyncAgain
+    }
+
+    /// 러닝 상세 화면이 처음 열 때 기다리던 조회(상세·심박·케이던스·폼 시리즈)를 미리 해 캐시에 넣는다.
+    /// 인사이트 문장 계산은 화면 몫(계획·스토리 등 화면 문맥이 필요)으로 남긴다. 덜 온 데이터는 각 조회가 저장하지 않는다.
+    private func prefetchRunDetail(_ id: UUID) async {
+        guard !prefetchedRunIDs.contains(id),
+              let a = activities.first(where: { $0.id == id }), a.type == .running else { return }
+        prefetchedRunIDs.insert(id)
+        #if DEBUG
+        let t0 = Date()
+        #endif
+        _ = await fetchDetail(for: id)
+        _ = await fetchHRTimeSeries(for: id)
+        _ = await fetchCadenceTimeSeries(for: id)
+        _ = await fetchWorkoutTimeSeries(for: id, identifier: .runningPower, unit: .watt())
+        _ = await fetchWorkoutTimeSeries(for: id, identifier: .runningStrideLength, unit: .meter())
+        _ = await fetchWorkoutTimeSeries(for: id, identifier: .runningVerticalOscillation, unit: HKUnit.meterUnit(with: .centi))
+        _ = await fetchWorkoutTimeSeries(for: id, identifier: .runningGroundContactTime, unit: HKUnit.secondUnit(with: .milli))
+        #if DEBUG
+        print("[상세 미리 계산] \(id.uuidString.prefix(8)) — \(String(format: "%.1f", Date().timeIntervalSince(t0)))초")
+        #endif
+    }
+
     // MARK: - 늦게 오는 워치 동기화 (2026-12-13)
 
     /// 워치 → 폰 동기화는 운동 기록·심박·활동 에너지를 따로 보낸다. 운동 기록이 먼저 와서 바로 계산하면
@@ -791,6 +859,18 @@ class HealthKitManager {
                        let w = toEnrich.first(where: { $0.uuid == enriched.id }), Self.isWithinLateSyncWindow(w) {
                         watchLateSync(w)
                     }
+                }
+            }
+        }
+        // 방금(24시간 안) 들어온 러닝은 상세를 미리 계산해 둔다 — 눌렀을 때 바로 뜨게(2026-12-13)
+        let fresh = toEnrich.filter { Date().timeIntervalSince($0.endDate) < Self.prefetchRecentWindow }
+        if !fresh.isEmpty {
+            Task { @MainActor [weak self] in
+                for w in fresh {
+                    // 끝난 지 2분이 안 됐으면 워치 동기화가 마저 오도록 기다린다(덜 온 데이터로 미리 계산하지 않게)
+                    let wait = Self.prefetchSettleSec - Date().timeIntervalSince(w.endDate)
+                    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                    await self?.prefetchRunDetail(w.uuid)
                 }
             }
         }
@@ -3265,6 +3345,8 @@ class HealthKitManager {
             }
         }
 
+        // 방금 끝난 러닝의 덜 온 시리즈는 저장하지 않는다 — 워치 동기화가 끝나면 다음 조회가 다시 가져온다(2026-12-13)
+        if result.count < minExpected, Self.isWithinLateSyncWindow(workout) { return result }
         panelSeriesCache[key] = result
         savePanelSeriesToDisk(result, key: key)
         return result
@@ -3367,6 +3449,8 @@ class HealthKitManager {
             if stepResult.count > result.count { result = stepResult }
         }
 
+        // 방금 끝난 러닝의 덜 온 시리즈는 저장하지 않는다 — 워치 동기화가 끝나면 다음 조회가 다시 가져온다(2026-12-13)
+        if result.count < minExpected, Self.isWithinLateSyncWindow(workout) { return result }
         panelSeriesCache[key] = result
         savePanelSeriesToDisk(result, key: key)
         return result
