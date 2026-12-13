@@ -706,6 +706,8 @@ class HealthKitManager {
     @ObservationIgnored private var lateSyncPending: [UUID: HKWorkout] = [:]
     @ObservationIgnored private var lateSyncObservers: [HKObserverQuery] = []
     @ObservationIgnored private var lateSyncRechecking = false
+    /// 재확인 도중 들어온 요청이 있었다 — 끝난 뒤 한 번 더 돈다(syncNewWorkouts와 같은 방식)
+    @ObservationIgnored private var lateSyncRecheckAgain = false
 
     static func isWithinLateSyncWindow(_ workout: HKWorkout, now: Date = Date()) -> Bool {
         now.timeIntervalSince(workout.endDate) < lateSyncWindow
@@ -738,10 +740,20 @@ class HealthKitManager {
     }
 
     /// 대기 중인 러닝의 심박·칼로리를 다시 조회해 채운다. 다 찼거나 창이 지나면 확정하고 대기에서 뺀다.
+    /// 이미 도는 중이면 건너뛰지 않고 표시만 남긴다 — 30분 창 끝 재확인·재확인 도중 도착한 에너지·새로 대기에 든 러닝의
+    /// 첫 확인이 겹쳐 빠지지 않게, 끝난 뒤 한 번 더 돈다. 도중 요청은 표시 하나로 합쳐진다.
     private func recheckLateSync() async {
-        guard !lateSyncRechecking, !lateSyncPending.isEmpty else { return }
+        guard !lateSyncPending.isEmpty else { return }
+        if lateSyncRechecking { lateSyncRecheckAgain = true; return }
         lateSyncRechecking = true
         defer { lateSyncRechecking = false }
+        repeat {
+            lateSyncRecheckAgain = false
+            await recheckLateSyncOnce()
+        } while lateSyncRecheckAgain && !lateSyncPending.isEmpty
+    }
+
+    private func recheckLateSyncOnce() async {
         for (id, workout) in lateSyncPending {
             guard let a = activities.first(where: { $0.id == id }) else { lateSyncPending[id] = nil; continue }
             var cal = a.calories
