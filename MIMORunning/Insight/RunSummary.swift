@@ -197,7 +197,7 @@ enum RunSummary {
         let heavy = i.heavyLegs
         var line = RunSummaryLine(axis: L.s("러닝폼", "Form", ja: "ランニングフォーム"),
                                   state: heavy == nil ? FormPhase.shortState(f) : L.s("다리 무거운 날 패턴", "Heavy-legs pattern", ja: "脚が重い日のパターン"),
-                                  tone: heavy == nil && (f.isHeld || f.isSoftCadenceOnly) ? .good : .neutral)
+                                  tone: heavy == nil && (f.isHeld || f.isSoftCadenceOnly || f.isHRPaced) ? .good : .neutral)
         line.evidence = formEvidence(f)
         if let h = heavy {
             // 폼 탭 문장과 같은 표현("지면접촉이 281ms로 길고 케이던스가 172spm으로 낮았습니다") — 281은 값이지 차이가 아니다
@@ -219,6 +219,13 @@ enum RunSummary {
         let lateKm = Int((f.totalKm - f.lateStartKm).rounded())
         var pieces: [String] = []
 
+        // 이지런 후반 심박을 지키며 늦춤 — 페이스·심박 두 숫자가 근거(2026-12-13)
+        if let hp = f.hrPaced, f.isHRPaced {
+            let mid = f.phases.mid
+            return L.s("페이스 \(mrFormatPace(mid.paceSecPerKm))→\(mrFormatPace(late.paceSecPerKm)) · 심박 \(hp.midHR)→\(hp.lateHR)",
+                       "pace \(mrFormatPace(mid.paceSecPerKm))→\(mrFormatPace(late.paceSecPerKm)) · HR \(hp.midHR)→\(hp.lateHR)",
+                       ja: "ペース \(mrFormatPace(mid.paceSecPerKm))→\(mrFormatPace(late.paceSecPerKm)) · 心拍 \(hp.midHR)→\(hp.lateHR)")
+        }
         if f.isFaded {
             let mid = f.phases.mid
             pieces.append(L.s("페이스 \(mrFormatPace(mid.paceSecPerKm))→\(mrFormatPace(late.paceSecPerKm))",
@@ -296,6 +303,8 @@ enum RunSummary {
             return L.s(prefixKo + "후반 보폭만 지켜보세요.", prefixEn + "watch your late-run stride.", ja: prefixJa + "後半のストライドだけ見てください。")
         case .bouncier:
             return L.s(prefixKo + "후반 위아래 움직임만 지켜보세요.", prefixEn + "watch your late-run vertical motion.", ja: prefixJa + "後半の上下動だけ見てください。")
+        case .hrPaced:
+            return nil
         case .faded:
             // 붕괴는 후반이 아니라 중반 페이싱이 원인 — 거리·유형과 무관하게 같은 조언
             return L.s("다음엔 중반을 \(FormPhase.fadeMidStartEaseSec)초/km 늦게 시작해 보세요.",

@@ -244,7 +244,8 @@ struct RunFormCardView: View {
     /// 초·중·말 폼 형태 — 폼 카드·리듬 카드가 이 진입점 하나만 쓴다(`FormPhase.result`).
     private var formPhaseResult: FormPhase.Result? {
         let key = routeDataKey + "#\(baseline?.computedAt.timeIntervalSince1970 ?? -1)|\(workoutType)|" +
-            formShifts.map { "\($0.metric.key):\($0.delta)" }.joined(separator: ",")
+            formShifts.map { "\($0.metric.key):\($0.delta)" }.joined(separator: ",") +
+            "|cap\(WorkoutTypeClassifier.storedEasyCapHR ?? 0)"
         if derived.phaseKey == key { return derived.phase }
         let r = FormPhase.result(splits: splits, altitudeProfile: altitudeProfile,
                                  baseline: baseline, formShifts: formShifts, workoutType: workoutType)

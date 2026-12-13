@@ -561,6 +561,9 @@ enum TabDigestForm {
                 good(1, sentence, short: AppLanguage.shared.s("폼 끝까지 유지", "Form held to the finish", ja: "フォームを最後まで維持"))
             case .cadenceDefended:
                 break
+            case .hrPaced:
+                // 이지런 후반 심박을 지키며 늦춤 — 문제로 세지 않는다(2026-12-13)
+                good(2, sentence, short: st)
             }
         }
 

@@ -401,6 +401,8 @@ enum LateRunDiagnosis {
                                   mid: FormPhase.PhaseStats, late: FormPhase.PhaseStats,
                                   midGAP: Double, lateGAP: Double) -> (metrics: [FormNarrative.Metric], method: LegMethod)? {
         if let f = form {
+            // 이지런 후반 심박을 지키며 늦춤 — 느려진 몫을 빼고도 나빠진 지표만 다리 신호(폼 카드와 같은 판정, 2026-12-13)
+            if let hp = f.hrPaced { return (hp.beyondPace.filter { $0 != .verticalOsc }, hp.byPaceTrend ? .paceTrend : .band) }
             let set = FormPhase.lateFatigue(late: f.signals.late, latePhase: f.phases.late, midPhase: f.phases.mid)
             // 이지 프레임에서 케이던스만 내려간 건 편한 날의 자연스러운 변화(폼 카드와 같은 해석)
             return ((f.isEasyFrame && set == [.cadence]) ? [] : set, .band)
@@ -441,7 +443,7 @@ enum LateRunDiagnosis {
         return PaceTrend(slope: sxy / sxx, loPace: lo, hiPace: hi)
     }
 
-    private static func trendLegs(_ bl: RunningFormBaseline, mid: FormPhase.PhaseStats, late: FormPhase.PhaseStats,
+    static func trendLegs(_ bl: RunningFormBaseline, mid: FormPhase.PhaseStats, late: FormPhase.PhaseStats,
                                   midGAP: Double, lateGAP: Double) -> [FormNarrative.Metric]? {
         let dPace = lateGAP - midGAP
         func excess(_ key: KeyPath<BandBaseline, FormStat?>, _ a: Double?, _ b: Double?) -> Double? {

@@ -45,7 +45,36 @@ enum FormPhase {
         /// 페이스 무너짐 = 중반보다 20초/km 이상 느려졌는데 심박이 내려가지 않음(−2bpm 이내).
         /// 심박이 내려갔으면 의도한 마무리로 본다. 페이스 정규화가 페이스 붕괴 자체를 가리는 구멍을 막는다.
         case faded(paceDropSec: Int)
+        /// 이지런·LSD 후반 — 심박이 중반 자리에 머문 채 페이스만 늦춤(Zone 2 상한을 지키려 늦춘 것, `HRPaced`).
+        /// 느려진 몫을 빼면 폼은 나빠지지 않았다. 빼고도 나빠졌으면 `.heavier`로 남는다.
+        case hrPaced(paceDropSec: Int)
     }
+
+    /// 이지런·LSD에서 후반 페이스가 10초/km↑ 느려졌는데 심박은 중반과 같은 자리(−2~+3bpm)에 머문 경우 —
+    /// 오래 달리면 같은 페이스에도 심박이 오르니(심박 드리프트) 상한을 지키려 페이스를 늦춘 것이다.
+    /// 이때 느려진 만큼 생기는 지면접촉↑·케이던스↓를 "무거워짐"·"페이스 무너짐"으로 읽지 않는다(사용자 2026-12-13:
+    /// 상한 136~137을 지키려 40~50분 뒤 페이스를 늦추면 "마지막에 무거워짐"이라 했다).
+    /// 느려진 몫을 빼고도(기준선 페이스→폼 추세, `LateRunDiagnosis.trendLegs`) 나빠진 지표는 피로로 남긴다 — 힘들어서 늦춘 날.
+    struct HRPaced: Equatable {
+        /// 중반 → 후반 페이스 차(초/km, 표에 보이는 반올림 값끼리)
+        let paceDropSec: Int
+        let midHR: Int
+        let lateHR: Int
+        /// 이지 상한(LT1, 아침 "이지는 심박 N 아래"와 같은 수). 모르면 nil.
+        let easyCap: Int?
+        /// 원래 판정에서 피로 방향이던 지표 중 느려진 몫을 빼고도 나빠진 것. 빈 배열 = 느려진 만큼의 변화.
+        let beyondPace: [Metric]
+        /// 원래 판정에서 피로 방향이던 지표 중 느려진 만큼으로 설명된 것 — 문장이 "느려진 만큼"이라 짚는다.
+        let explained: [Metric]
+        /// 기준선 페이스→폼 추세로 느려진 몫을 뺐나(false = 추세를 못 그려 보폭·위아래만 남김)
+        let byPaceTrend: Bool
+        var underCap: Bool { easyCap.map { lateHR <= $0 } ?? false }
+    }
+    static let hrPacedTypes: Set<WorkoutType> = [.easy, .lsd]
+    /// 후반 심박이 중반보다 이 폭 넘게 오르면 "지킨" 게 아니다(드리프트를 못 막음)
+    static let hrPacedHRRiseMax = 3.0
+    /// 이지 상한을 이만큼 넘긴 후반은 상한을 지킨 러닝이 아니다
+    static let hrPacedCapMargin = 2
 
     /// 세 단계의 원시 통계 — 관계 문장·표가 함께 쓴다.
     struct Phases: Equatable { let early, mid, late: PhaseStats }
@@ -55,7 +84,7 @@ enum FormPhase {
     struct Result: Equatable {
         let early: Early?
         let mid: Mid?
-        let late: Late
+        var late: Late
         let earlyEndKm: Double
         let lateStartKm: Double
         let totalKm: Double
@@ -69,7 +98,11 @@ enum FormPhase {
         var lateGroundContactRange: ClosedRange<Double>? = nil
         /// 구성을 알아본 러닝(`MRStructuredSession`)에서 판정에서 뺀 마무리 거리(km) — 문장 끝에 밝힌다
         var cooldownExcludedKm: Double? = nil
+        /// 이지런·LSD 후반을 심박을 지키며 늦췄는가(`applyHRPaced`) — 말기가 `.hrPaced`이거나, 느려진 몫을 빼고도
+        /// 나빠진 지표가 남아 `.heavier`가 된 경우. 다른 판정(유지·위로 튐)에는 붙이지 않는다.
+        var hrPaced: HRPaced? = nil
         var isHeld: Bool { late == .held }
+        var isHRPaced: Bool { if case .hrPaced = late { return true }; return false }
         /// 이지 프레임에서 케이던스만 내려간 말기는 "무거워짐"이 아니라 편한 날의 자연스러운 변화.
         /// (`.heavier([.cadence, .verticalOsc])`처럼 다른 신호가 섞이면 소프트가 아니다.)
         var isSoftCadenceOnly: Bool { isEasyFrame && late == .heavier([.cadence]) }
@@ -377,7 +410,8 @@ enum FormPhase {
                        altitudeProfile: [(distanceKm: Double, altitude: Double)],
                        baseline: RunningFormBaseline?,
                        formShifts: [MRFormShift],
-                       workoutType: WorkoutType) -> Result? {
+                       workoutType: WorkoutType,
+                       easyCap: Int? = WorkoutTypeClassifier.storedEasyCapHR) -> Result? {
         guard workoutType != .interval, let bl = baseline else { return nil }
         // 몸 풀기 → 본 구간 → 마무리로 나눈 러닝은 마무리를 뺀다 — 마무리 감속을 "마지막 2km 페이스 떨어짐"으로 읽었다(2026-11-11)
         let structured = MRStructuredSession.detect(splits)
@@ -396,7 +430,62 @@ enum FormPhase {
             bandStats(in: bl, paceSecPerKm: pace, gctShift: gctShift)
         })
         r?.cooldownExcludedKm = structured?.cooldownKm
+        if let res = r {
+            let fatigue = lateFatigueSet(res)
+            if let hp = hrPacedSlowdown(mid: res.phases.mid, late: res.phases.late, workoutType: workoutType, easyCap: easyCap,
+                                        baseline: bl, midGAP: res.phases.mid.paceSecPerKm * scales.mid,
+                                        lateGAP: res.phases.late.paceSecPerKm * scales.late, fatigue: fatigue) {
+                r = applyHRPaced(res, hp)
+            }
+        }
         return r
+    }
+
+    // MARK: - 이지런 후반: 심박을 지키느라 늦춘 감속
+
+    /// 말기 판정에 쓴 피로 방향 지표 — `classify`와 같은 계산(+ 위로 튐이 붙었으면 수직진폭).
+    static func lateFatigueSet(_ r: Result) -> [Metric] {
+        var s = lateFatigue(late: r.signals.late, latePhase: r.phases.late, midPhase: r.phases.mid)
+        if case .heavier(let m) = r.late, m.contains(.verticalOsc) { s.append(.verticalOsc) }
+        return s
+    }
+
+    /// 심박을 지키며 늦춘 후반인가 — 이지런·LSD · 중반보다 10초/km↑ 느림 · 심박 −2~+3bpm · (상한을 알면) 상한+2 이하.
+    /// - fatigue: 원래 판정에서 피로 방향이던 지표. 느려진 몫을 빼고도 나빠졌는지는 이 안에서만 본다(새 지표를 만들지 않는다).
+    static func hrPacedSlowdown(mid: PhaseStats, late: PhaseStats, workoutType: WorkoutType, easyCap: Int?,
+                                baseline: RunningFormBaseline?, midGAP: Double, lateGAP: Double,
+                                fatigue: [Metric]) -> HRPaced? {
+        guard hrPacedTypes.contains(workoutType) else { return nil }
+        // 표에 보이는 반올림 페이스끼리의 차 — 문장 숫자가 표와 어긋나지 않게(관계 문장과 같은 규칙)
+        let drop = late.paceSecPerKm.rounded() - mid.paceSecPerKm.rounded()
+        guard drop >= paceDeltaSec, let a = mid.avgHR, let b = late.avgHR else { return nil }
+        guard b - a >= -fadeHRToleranceBpm, b - a <= hrPacedHRRiseMax else { return nil }
+        if let cap = easyCap, b > Double(cap + hrPacedCapMargin) { return nil }
+
+        let trend = baseline.flatMap {
+            LateRunDiagnosis.trendLegs($0, mid: mid, late: late, midGAP: midGAP, lateGAP: lateGAP)
+        }
+        // 추세를 못 그리면 이미 느려진 몫을 뺀 보폭(`strideWorsened`)과 위로 튐만 남긴다 — 접지·케이던스는 페이스로 설명된다
+        let beyond = fatigue.filter { m in
+            if m == .verticalOsc { return true }
+            if let t = trend { return t.contains(m) }
+            return m == .stride
+        }
+        return HRPaced(paceDropSec: Int(drop), midHR: Int(a.rounded()), lateHR: Int(b.rounded()), easyCap: easyCap,
+                       beyondPace: beyond, explained: fatigue.filter { !beyond.contains($0) }, byPaceTrend: trend != nil)
+    }
+
+    /// 무거워짐·페이스 무너짐·케이던스는 지킴을 심박을 지킨 감속으로 고쳐 읽는다. 유지·위로 튐은 그대로.
+    static func applyHRPaced(_ r: Result, _ hp: HRPaced) -> Result {
+        switch r.late {
+        case .heavier, .faded, .cadenceDefended:
+            var out = r
+            out.late = hp.beyondPace.isEmpty ? .hrPaced(paceDropSec: hp.paceDropSec) : .heavier(hp.beyondPace)
+            out.hrPaced = hp
+            return out
+        case .held, .bouncier, .hrPaced:
+            return r
+        }
     }
 
     // MARK: - 문장
@@ -451,10 +540,28 @@ enum FormPhase {
                     ko.append("마지막 \(lateKm)km엔 케이던스가 조금 내려갔습니다. 편한 날엔 자연스러운 변화입니다")
                     en.append("Cadence eased a little over the last \(lateKm) km — natural on an easy day")
                 }
+            } else if let hp = r.hrPaced {
+                // 심박을 지키며 늦췄는데 느려진 몫을 빼고도 나빠진 지표 — 힘들어서 늦춘 날
+                ko.append("마지막 \(lateKm)km엔 \(hrHoldKo(hp)) 페이스를 \(hp.paceDropSec)초/km 늦췄는데, 느려진 만큼보다 " + joinKo(signals))
+                en.append("over the last \(lateKm) km you eased \(hp.paceDropSec) s/km \(hrHoldEn(hp)), yet beyond what the slower pace explains, "
+                          + joinEn(signals))
             } else {
                 ko.append("마지막 \(lateKm)km엔 " + joinKo(signals))
                 en.append("over the last \(lateKm) km " + joinEn(signals))
             }
+        case .hrPaced(let d):
+            // 안쪽 마침표만 직접 넣고 바깥 wrap의 마침표 하나로 마무리한다(페이스 무너짐 절과 같은 방식)
+            let hp = r.hrPaced
+            var koClause = "마지막 \(lateKm)km엔 \(hp.map(hrHoldKo) ?? "심박을 지키며") 페이스를 \(d)초/km 늦췄습니다. "
+                + "오래 달리면 같은 페이스에도 심박이 오릅니다(심박 드리프트)"
+            var enClause = "Over the last \(lateKm) km you eased \(d) s/km \(hp.map(hrHoldEn) ?? "to hold your heart rate"). "
+                + "Heart rate creeps up at the same pace on longer runs (cardiac drift)"
+            if let hp, !hp.explained.isEmpty {
+                koClause += ". " + namesKo(hp.explained) + " 변화는 느려진 만큼입니다"
+                enClause += ". The " + namesEn(hp.explained) + " change matches the slower pace"
+            }
+            ko.append(koClause)
+            en.append(enClause)
         case .faded(let d):
             // 붕괴 사실 절 뒤에 무엇이 나빠졌는지(있으면) 이어 붙인다 — 소프트 케이던스 절과 같은 방식으로
             // 안쪽 마침표만 직접 넣고 바깥 wrap의 마침표 하나로 마무리한다(이중 마침표 방지).
@@ -477,7 +584,7 @@ enum FormPhase {
             : (en.first ?? "")
         var enS = enJoined + "."
         enS = String(enS.prefix(1)).uppercased() + enS.dropFirst()
-        if isLongDistance, r.late != .held, !suppressCommonTail, !r.isSoftCadenceOnly, !r.isFaded {
+        if isLongDistance, r.late != .held, !suppressCommonTail, !r.isSoftCadenceOnly, !r.isFaded, r.hrPaced == nil {
             let d = String(format: "%.0f", r.totalKm)
             koS += " \(d)km 후반엔 흔한 변화입니다."
             enS += " Common late in a \(d) km run."
@@ -646,7 +753,43 @@ enum FormPhase {
         case .cadenceDefended: return L.s("후반 케이던스는 유지", "Cadence held late", ja: "後半のピッチは維持")
         case .bouncier:        return L.s("후반 위로 튐", "Bouncier late", ja: "後半に上下動が増えた")
         case .faded:           return L.s("마지막 \(lateKm)km 페이스 떨어짐", "Pace faded in the last \(lateKm) km", ja: "最後の\(lateKm)kmでペース低下")
+        case .hrPaced:
+            if let hp = r.hrPaced, hp.underCap {
+                return L.s("이지 상한 지키며 후반 감속", "Eased late to stay under easy cap", ja: "イージー上限を守って後半ペースダウン")
+            }
+            return L.s("심박 지키며 후반 감속", "Eased late to hold heart rate", ja: "心拍を保って後半ペースダウン")
         }
+    }
+
+    /// "이지 상한(137) 아래로 심박을 지키며" / "심박을 136 안팎으로 지키며" — 상한을 알고 그 아래였을 때만 상한을 말한다
+    private static func hrHoldKo(_ hp: HRPaced) -> String {
+        if hp.underCap, let cap = hp.easyCap { return "이지 상한(\(cap)) 아래로 심박을 지키며" }
+        return "심박을 \(hp.lateHR) 안팎으로 지키며"
+    }
+    private static func hrHoldEn(_ hp: HRPaced) -> String {
+        if hp.underCap, let cap = hp.easyCap { return "to keep heart rate under your easy cap (\(cap))" }
+        return "to hold heart rate around \(hp.lateHR)"
+    }
+    /// 지표 이름 나열 — "지면접촉·케이던스"
+    private static func namesKo(_ ms: [Metric]) -> String {
+        ms.map { m -> String in
+            switch m {
+            case .cadence: return "케이던스"
+            case .stride: return "보폭"
+            case .groundContact: return "지면접촉"
+            case .verticalOsc: return "위아래 움직임"
+            }
+        }.joined(separator: "·")
+    }
+    private static func namesEn(_ ms: [Metric]) -> String {
+        joinEnPhrases(ms.map { m -> String in
+            switch m {
+            case .cadence: return "cadence"
+            case .stride: return "stride"
+            case .groundContact: return "ground-contact"
+            case .verticalOsc: return "vertical-motion"
+            }
+        })
     }
 
     /// 페이스 무너짐 문장·근거가 함께 쓰는 "중반→후반에 뭐가 나빠졌나" 절 — 보폭 → 케이던스 → 접지 순.

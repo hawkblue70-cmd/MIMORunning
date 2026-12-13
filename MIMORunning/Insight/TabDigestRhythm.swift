@@ -337,6 +337,22 @@ enum TabDigestRhythm {
             func held(_ short: String) -> Verdict {
                 Verdict(text: FormNarrative.formHeldCaption(type: wt), isProblem: false, shade: .good, aboutForm: true, short: short)
             }
+            // 이지 LSD 후반을 심박을 지키며 늦췄고 그 지표 변화가 느려진 만큼이면 "무거워짐"이라 하지 않는다
+            // (폼 3단계 `FormPhase.hrPacedSlowdown`과 같은 판정, 2026-12-13)
+            func hrPacedExplains(_ m: FormNarrative.Metric) -> Bool {
+                guard wt == .lsd, let p = FormPhase.phases(fullSplits),
+                      let hp = FormPhase.hrPacedSlowdown(mid: p.mid, late: p.late, workoutType: wt,
+                                                         easyCap: WorkoutTypeClassifier.storedEasyCapHR, baseline: formBaseline,
+                                                         midGAP: p.mid.paceSecPerKm, lateGAP: p.late.paceSecPerKm, fatigue: [m])
+                else { return false }
+                return hp.beyondPace.isEmpty
+            }
+            func hrPaced(_ short: String) -> Verdict {
+                Verdict(text: L.s("후반엔 심박을 지키며 페이스를 늦췄습니다. 폼 변화는 느려진 만큼입니다",
+                                  "You eased pace late to hold heart rate — the form change matches the slower pace",
+                                  ja: "後半は心拍を保つためにペースを落としました。フォームの変化はペースが落ちた分です"),
+                        isProblem: false, shade: .neutral, aboutForm: true, short: short)
+            }
             if let fg = halfAvgGCT(first), let sg = halfAvgGCT(second) {
                 let gctRise = sg - fg
                 let g = TabDigest.signed(Int(gctRise.rounded()))
@@ -346,13 +362,18 @@ enum TabDigestRhythm {
                                    short: L.s("장거리 후반 지면접촉 \(g)ms · 단축", "Late ground contact \(g) ms · shorter", ja: "長距離後半の接地時間\(g)ms · 短縮"))
                 } else if gctRise < 10 {
                     return held(L.s("후반까지 폼 유지 · 지면접촉 \(g)ms", "Form held late · ground contact \(g) ms", ja: "後半までフォーム維持 · 接地時間\(g)ms"))
+                } else if hrPacedExplains(.groundContact) {
+                    return hrPaced(L.s("후반 심박 지키며 감속 · 지면접촉 \(g)ms", "Eased late to hold HR · ground contact \(g) ms", ja: "心拍を保って後半ペースダウン · 接地時間\(g)ms"))
                 } else {
                     return heavier(L.s("후반 폼 무거워짐 · 지면접촉 \(g)ms", "Heavier form late · ground contact \(g) ms", ja: "後半フォームが重く · 接地時間\(g)ms"))
                 }
             } else if let fc = halfAvgCadence(first), let sc = halfAvgCadence(second) {
                 let c = TabDigest.signed(Int((sc - fc).rounded()))
-                return fc - sc < 2
-                    ? held(L.s("후반까지 폼 유지 · 케이던스 \(c)spm", "Form held late · cadence \(c) spm", ja: "後半までフォーム維持 · ケイデンス\(c)spm"))
+                if fc - sc < 2 {
+                    return held(L.s("후반까지 폼 유지 · 케이던스 \(c)spm", "Form held late · cadence \(c) spm", ja: "後半までフォーム維持 · ケイデンス\(c)spm"))
+                }
+                return hrPacedExplains(.cadence)
+                    ? hrPaced(L.s("후반 심박 지키며 감속 · 케이던스 \(c)spm", "Eased late to hold HR · cadence \(c) spm", ja: "心拍を保って後半ペースダウン · ケイデンス\(c)spm"))
                     : heavier(L.s("후반 폼 무거워짐 · 케이던스 \(c)spm", "Heavier form late · cadence \(c) spm", ja: "後半フォームが重く · ケイデンス\(c)spm"))
             } else {
                 return nil

@@ -37,7 +37,9 @@ struct FormPhaseTableView: View {
     private func row(ko: String, en: String, stats: FormPhase.PhaseStats, signals: FormPhase.Signals, isLate: Bool = false) -> some View {
         // 노란 칠 = 후반 행에서 (평소 범위 이탈 신호 또는 페이스 무너짐) AND 중반보다 나빠짐 — 문장의 후반 피로 규칙과 동일
         let worse: (FormPhase.Metric, Bool) -> Bool = { m, signal in
-            isLate && (signal || result.isFaded) && result.lateWorsened(m)
+            // 심박을 지키며 늦춘 이지런 후반은 느려진 만큼의 변화를 칠하지 않는다(2026-12-13)
+            if let hp = result.hrPaced, !hp.beyondPace.contains(m) { return false }
+            return isLate && (signal || result.isFaded) && result.lateWorsened(m)
         }
         GridRow {
             Text(phaseLabel(stats, ko: ko, en: en))
