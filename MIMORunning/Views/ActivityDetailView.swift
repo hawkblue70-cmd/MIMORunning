@@ -1147,13 +1147,13 @@ struct ActivityDetailView: View {
             )
             // 엔진이 아직 준비 전이면(engine.isReady == false) heatHR이 항등 모델일 수 있다 —
             // 화면엔 보여주되 디스크 캐시에는 굳히지 않는다. 준비되면 아래 onChange(of: engine.isReady)가 다시 계산한다.
-            await InsightCache.shared.cache(result, for: activity.id, isRefined: true, language: lang, persist: engine.isReady)
+            await cacheInsight(result, isRefined: true, lang: lang)
             await InsightCache.shared.releaseRefinedCompute(activity.id)
             withAnimation(.easeInOut(duration: 0.3)) { insight = result }
 
             // AI rewrite (idempotent — skips if aiEnhanced == true)
             if let aiResult = await InsightEngine.tryAIEnhance(result) {
-                await InsightCache.shared.cache(aiResult, for: activity.id, isRefined: true, language: lang, persist: engine.isReady)
+                await cacheInsight(aiResult, isRefined: true, lang: lang)
                 withAnimation(.easeInOut(duration: 0.4)) { insight = aiResult }
             }
         }
@@ -1176,10 +1176,10 @@ struct ActivityDetailView: View {
                     typeOf: manager.workoutTypeLookup(),
                     heatHR: engine.heatHR
                 )
-                await InsightCache.shared.cache(result, for: activity.id, isRefined: true, language: lang, persist: engine.isReady)
+                await cacheInsight(result, isRefined: true, lang: lang)
                 withAnimation(.easeInOut(duration: 0.3)) { insight = result }
                 if let aiResult = await InsightEngine.tryAIEnhance(result) {
-                    await InsightCache.shared.cache(aiResult, for: activity.id, isRefined: true, language: lang, persist: engine.isReady)
+                    await cacheInsight(aiResult, isRefined: true, lang: lang)
                     withAnimation(.easeInOut(duration: 0.4)) { insight = aiResult }
                 }
             }
@@ -1202,7 +1202,7 @@ struct ActivityDetailView: View {
                         typeOf: manager.workoutTypeLookup(),
                         heatHR: engine.heatHR
                     )
-                    await InsightCache.shared.cache(result, for: activity.id, isRefined: true, language: lang, persist: engine.isReady)
+                    await cacheInsight(result, isRefined: true, lang: lang)
                     withAnimation { insight = result }
                 }
                 runInsights = []
@@ -1220,6 +1220,21 @@ struct ActivityDetailView: View {
     private var userAge: Int? {
         guard let dob = manager.userDateOfBirth, let year = dob.year else { return nil }
         return Calendar.current.component(.year, from: Date()) - year
+    }
+
+    /// 끝난 지 30분이 안 된 러닝인지 — 워치가 심박·칼로리·시리즈를 늦게 보내는 창(HealthKitManager.lateSyncWindow).
+    private var isWithinLateSyncWindow: Bool {
+        Date().timeIntervalSince(activity.date.addingTimeInterval(activity.duration)) < HealthKitManager.lateSyncWindow
+    }
+
+    /// 인사이트 결과 저장 — 방금 끝난 러닝은 저장하지 않는다(2026-12-13).
+    /// 워치 동기화 전에 연 화면이 심박 없이 판정한 제목을 디스크에 굳히면, 다 채워진 뒤에도 그 제목이 남아
+    /// 아래 카드(새로 계산)와 어긋났다. 30분 안에는 화면에만 보이고 메모리에도 넣지 않는다 —
+    /// 메모리에 두면 같은 실행 중 다시 들어와도 덜 채워진 판정이 뜬다. 30분 뒤 첫 진입에서 다시 계산해 저장.
+    /// 엔진 준비 전(engine.isReady == false) 결과는 원래대로 메모리에만.
+    private func cacheInsight(_ result: InsightResult, isRefined: Bool, lang: String) async {
+        guard !isWithinLateSyncWindow else { return }
+        await InsightCache.shared.cache(result, for: activity.id, isRefined: isRefined, language: lang, persist: engine.isReady)
     }
 
     private func recomputeInsightWithRaceMatch() async {
@@ -1241,7 +1256,7 @@ struct ActivityDetailView: View {
             heatHR: engine.heatHR
         )
         let isRefined = detail != nil
-        await InsightCache.shared.cache(recomputed, for: activity.id, isRefined: isRefined, language: lang, persist: engine.isReady)
+        await cacheInsight(recomputed, isRefined: isRefined, lang: lang)
         withAnimation(.easeInOut(duration: 0.3)) { insight = recomputed }
     }
 
