@@ -949,12 +949,14 @@ private func heroMonthlyLoadKm(activity: Activity, history: [Activity]) -> Doubl
         from: cal.dateComponents([.year, .month], from: activity.date)
     ) else { return 0 }
     var seen = Set<UUID>()
-    var total = 0.0
+    var kms: [Double] = []
     for act in (history + [activity]) where act.type == .running {
         guard act.date >= startOfMonth, act.date <= activity.date else { continue }
-        if seen.insert(act.id).inserted { total += act.distance / 1000 }
+        if seen.insert(act.id).inserted { kms.append(act.distance / 1000) }
     }
-    return total
+    // 러닝마다 둘째 자리 버림한 값의 합 — 이번 주 줄·러닝 하루 공유 카드·훈련일지와 같은 숫자
+    // (원 거리를 먼저 더해 카드 180.54 vs 공유 카드 180.43, 2026-12-31)
+    return mrSumKmFloored(kms)
 }
 
 // MARK: - RunInsightTabCard (entry point)
