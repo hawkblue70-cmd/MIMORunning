@@ -53,7 +53,7 @@ struct RouteCardPalette {
 
 /// 경로 카드 모양 — 둘 다 지도가 카드를 꽉 채우고 글자를 그 위에 얹는다. 늘 다크.
 /// 경로 1: 카드 전체가 지도, 오른쪽 아래에 스탬프 "요약 그리드"(대), 왼쪽 아래에 종류·날짜.
-/// 경로 2: 위 262pt 지도 + 글자 오버레이, 아래 지표 상자(러닝 데이터).
+/// 경로 2: 카드 전체가 지도, 왼쪽 아래에 지역·종류·거리·날짜와 지표 2열 3행(애플 요약식)을 얹는다.
 ///
 /// 둥근 패널 안에 지도를 넣던 옛 카드는 삭제했다(2026-09-17). 그 레이아웃(`panelLayout`)은
 /// 심박·고도 같은 **차트 패널** 카드가 계속 쓴다 — 축과 라벨이 있어 풀블리드로는 잘린다.
@@ -65,17 +65,24 @@ enum RouteCardStyle: Int, CaseIterable, Identifiable {
     var mapCacheVersion: String {
         switch self {
         case .stamp: return "v9s"
-        case .hero:  return "v9"
+        case .hero:  return "v10h"   // v10h: 지도가 카드 전체(300×375), 경로는 위 45%
         }
     }
     /// 지도 스냅샷 캐시 파일 이름 앞부분 — 정리 쪽에서도 같은 규칙을 봐야 해서 한 곳에 둔다.
     static let mapCachePrefix = "mimo_map_card_"
 
-    /// 스냅샷 크기 — 경로 1은 카드 전체, 경로 2는 위 262pt
+    /// 스냅샷 크기 — 둘 다 카드 전체
     var mapSize: CGSize {
         switch self {
         case .stamp: return CGSize(width: DetailPanelShareCard.cardWidth, height: DetailPanelShareCard.cardHeight)
-        case .hero:  return DetailPanelShareCard.mapHeroSize
+        case .hero:  return CGSize(width: DetailPanelShareCard.cardWidth, height: DetailPanelShareCard.cardHeight)
+        }
+    }
+    /// 경로가 놓이는 높이 비율(위에서부터) — 그 아래는 글자 자리. 경로 2는 글자 묶음 + 지표 세 줄이 얹혀 더 위로 올린다.
+    var routeBottomLimit: Double {
+        switch self {
+        case .stamp: return DetailPanelShareCard.mapRouteBottomLimit
+        case .hero:  return 0.45
         }
     }
     var id: Int { rawValue }
@@ -156,9 +163,6 @@ struct DetailPanelShareCard: View {
 
     static let cardWidth:  CGFloat = 300
     static let cardHeight: CGFloat = 375
-    /// 지도 패널의 지도 높이 — 카드 위 70%를 지도가 꽉 채운다(애플 피트니스 요약과 같은 구조). 아래는 지표 3열 2행.
-    static let mapHeroHeight: CGFloat = 262
-    static let mapHeroSize = CGSize(width: cardWidth, height: mapHeroHeight)
     /// 경로는 지도 높이의 이 비율 위쪽에만 — 그 아래는 글자 자리(애플 피트니스 요약과 같은 배치).
     static let mapRouteBottomLimit: Double = 0.6
 
@@ -203,25 +207,21 @@ struct DetailPanelShareCard: View {
     /// 경로 2 — 테두리 없이 지도를 카드 폭으로 펼치고, 그 위에 지역·러닝 종류·거리·시간·날씨를 얹는다. 아래는 지표 상자.
     /// 이 카드는 다크만 — 지도가 늘 어둡고 흰 글자가 얹히므로 화면에서 라이트 선택지를 주지 않는다.
     private var mapHeroLayout: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                mapLayer(height: Self.mapHeroHeight)
+        // 지도가 카드 전체 — 지표도 상자 없이 지도 위에 얹는다(경로 1과 같은 오버레이, 2026-12-31 사용자).
+        ZStack(alignment: .topLeading) {
+            mapLayer(height: Self.cardHeight)
 
-                topRow
+            topRow
 
-                // 아래 24pt는 스냅샷의 Apple Maps 표기 자리 — 글자가 그 위에 얹히지 않게 비운다
+            // 아래 26pt는 스냅샷의 Apple Maps 표기 자리 — 글자가 그 위에 얹히지 않게 비운다
+            VStack(alignment: .leading, spacing: 8) {
                 mapHeroText
-                    .padding(.leading, 16).padding(.bottom, 26)
-                    .frame(width: Self.cardWidth, height: Self.mapHeroHeight, alignment: .bottomLeading)
+                mapHeroMetricBox
             }
-            .frame(width: Self.cardWidth, height: Self.mapHeroHeight)
-
-            // 지표 상자 — 애플 피트니스 요약과 같은 읽는 순서: 흰 라벨이 위, 지표 색 큰 값이 아래, 2열(2026-12-31 사용자).
-            // 값의 색은 지표 의미색(시간 노랑·페이스 청록·심박 빨강·칼로리 핑크·고도 초록) — 라벨은 색을 쓰지 않는다.
-            mapHeroMetricBox
-                .padding(.horizontal, 14).padding(.top, 6)
-            Spacer(minLength: 0)
+            .padding(.horizontal, 16).padding(.bottom, 26)
+            .frame(width: Self.cardWidth, height: Self.cardHeight, alignment: .bottomLeading)
         }
+        .frame(width: Self.cardWidth, height: Self.cardHeight)
     }
 
     /// 경로 1 — 카드 전체가 지도. 오른쪽 아래 스탬프 "요약 그리드"(대), 왼쪽 아래 지역·종류·날짜·시각·날씨 좁은 열.
@@ -395,7 +395,7 @@ struct DetailPanelShareCard: View {
         }
     }
 
-    /// 경로 2 지표 상자 — 2열 3행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
+    /// 경로 2 지표 묶음(상자 없음, 지도 위) — 2열 3행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
     private var mapHeroMetricBox: some View {
         let items = mapHeroMetricItems
         let rows = stride(from: 0, to: items.count, by: 2).map { Array(items[$0..<min($0 + 2, items.count)]) }
@@ -409,13 +409,9 @@ struct DetailPanelShareCard: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            let r = RoundedRectangle(cornerRadius: 14)
-            r.fill(pal.cellBackground)
-                .overlay(r.stroke(pal.cellBorder, lineWidth: pal.isLight ? 0.5 : 0))
-        }
+        // 지도 위 글자라 얕은 그림자로 지도 무늬와 떼어 놓는다
+        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
     }
 
     /// "147 bpm" → 숫자 "147" + 단위 "BPM". 단위가 없는 값(시간·페이스)은 숫자만.
@@ -426,7 +422,7 @@ struct DetailPanelShareCard: View {
         return VStack(alignment: .leading, spacing: -1) {
             Text(item.label)
                 .font(.system(size: 9, weight: .medium))
-                .foregroundStyle(pal.textPrimary.opacity(0.92))
+                .foregroundStyle(.white.opacity(0.92))
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(number)
                     .font(.system(size: 16, weight: .medium, design: .rounded))
@@ -1054,7 +1050,7 @@ enum RouteCardAssets {
               let opts = RouteSnapshotRenderer.options(coordinates: valid,
                                                        size: style.mapSize,
                                                        scale: 3,
-                                                       routeBottomLimit: DetailPanelShareCard.mapRouteBottomLimit)
+                                                       routeBottomLimit: style.routeBottomLimit)
         else { return nil }
         guard let snap = try? await MKMapSnapshotter(options: opts).start() else { return nil }
         let colors = zoneColors(for: valid, activity: activity, detail: detail, hrSamples: hrSamples)
