@@ -408,7 +408,11 @@ class HealthKitManager {
             let capNow = WorkoutTypeClassifier.storedEasyCapHR ?? 0
             let capUsed = UserDefaults.standard.integer(forKey: Self.workoutTypeCapUsedKey)
             let capStale = (capNow == 0) != (capUsed == 0) || abs(capNow - capUsed) >= 2
-            if !UserDefaults.standard.bool(forKey: Self.workoutTypeReadyKey) || capStale {
+            // 템포 상한(역치 + 띠)도 같은 방식 — 5초 미만 흔들림은 무시
+            let ceilNow = Int(WorkoutTypeClassifier.storedTempoCeilPace ?? 0)
+            let ceilUsed = UserDefaults.standard.integer(forKey: Self.workoutTypeTempoCeilUsedKey)
+            let ceilStale = (ceilNow == 0) != (ceilUsed == 0) || abs(ceilNow - ceilUsed) >= 5
+            if !UserDefaults.standard.bool(forKey: Self.workoutTypeReadyKey) || capStale || ceilStale {
                 isWorkoutTypeReclassifying = true
                 workoutTypeBackfillTask?.cancel()
                 workoutTypeBackfillTask = Task { await self.backfillWorkoutTypes(weeks: 8, forceReclassify: true) }
@@ -966,9 +970,10 @@ class HealthKitManager {
 
     // MARK: - Detail (on demand)
 
-    static let workoutTypeCacheKey  = "mimo.workoutTypeCache.v21"  // v21: 구성 템포는 본 구간 심박이 이지 상한을 넘을 때만(이지런 안의 조금 빠른 구간 제외) → 전량 재분류 · v20: 디버그 판정(classifyWithTrace)도 플랜 인터벌을 구성 템포보다 먼저(디버그 빌드에서 인터벌이 템포런으로 저장됨) → 전량 재분류 · v19: 롱런·LSD는 그 주 가장 긴 러닝만(같은 주에 앞서 더 긴 러닝이 있으면 아님), LSD 12km 문턱 없앰 → 전량 재분류 · v18: 평균 심박 < 이지 상한(LT1)이면 이지런(12km↑ 롱런 거리는 LSD) → 전량 재분류 · v17: 몸 풀기→빠른 본 구간→마무리 구성이면 템포(MRStructuredSession) → 전량 재분류 · v16: 거리주 = 평소 페이스 이상으로 빠를 때만(1.10배 → 1.00배) → 전량 재분류 · v15: 빌드업에 본인 평소 페이스 기준(몸 풀기 출발 km 제외·끝 1/3이 평소보다 3%↑ 빠름) → 전량 재분류 · v14: 추세선 빌드업에 끝단계 1%↑ 조건(몸 풀기+평탄+스퍼트 제외) → 전량 재분류 · v13: 쉬운 강도 + 롱런 거리 → LSD(이지런보다 먼저 거리 확인) → 전량 재분류 · v12: 빌드업 3등분 고르게(2/2/4 → 3/2/3) → 전량 재분류 · v11: 빌드업 강화(양 끝 km 제외·단계 1.5%·추세 4%) → 전량 재분류 · v10: 이지런 심박 우선(존1~2 ≥65%면 페이스 무관) → 전량 재분류 · v9: 분류 기준선 평균→중앙값·기간 창·인터벌/대회/3km미만 제외 → 전량 재분류 (v8: RHR 중앙값 전환)
+    static let workoutTypeCacheKey  = "mimo.workoutTypeCache.v22"  // v22: 템포런은 평균 페이스가 본인 역치 기준 템포 띠(역치+25초) 안일 때만 → 전량 재분류 · v21: 구성 템포는 본 구간 심박이 이지 상한을 넘을 때만(이지런 안의 조금 빠른 구간 제외) → 전량 재분류 · v20: 디버그 판정(classifyWithTrace)도 플랜 인터벌을 구성 템포보다 먼저(디버그 빌드에서 인터벌이 템포런으로 저장됨) → 전량 재분류 · v19: 롱런·LSD는 그 주 가장 긴 러닝만(같은 주에 앞서 더 긴 러닝이 있으면 아님), LSD 12km 문턱 없앰 → 전량 재분류 · v18: 평균 심박 < 이지 상한(LT1)이면 이지런(12km↑ 롱런 거리는 LSD) → 전량 재분류 · v17: 몸 풀기→빠른 본 구간→마무리 구성이면 템포(MRStructuredSession) → 전량 재분류 · v16: 거리주 = 평소 페이스 이상으로 빠를 때만(1.10배 → 1.00배) → 전량 재분류 · v15: 빌드업에 본인 평소 페이스 기준(몸 풀기 출발 km 제외·끝 1/3이 평소보다 3%↑ 빠름) → 전량 재분류 · v14: 추세선 빌드업에 끝단계 1%↑ 조건(몸 풀기+평탄+스퍼트 제외) → 전량 재분류 · v13: 쉬운 강도 + 롱런 거리 → LSD(이지런보다 먼저 거리 확인) → 전량 재분류 · v12: 빌드업 3등분 고르게(2/2/4 → 3/2/3) → 전량 재분류 · v11: 빌드업 강화(양 끝 km 제외·단계 1.5%·추세 4%) → 전량 재분류 · v10: 이지런 심박 우선(존1~2 ≥65%면 페이스 무관) → 전량 재분류 · v9: 분류 기준선 평균→중앙값·기간 창·인터벌/대회/3km미만 제외 → 전량 재분류 (v8: RHR 중앙값 전환)
     /// 마지막 전량 재분류가 쓴 이지 상한(bpm, 없으면 0)
     private static let workoutTypeCapUsedKey = workoutTypeCacheKey + ".capUsed"
+    private static let workoutTypeTempoCeilUsedKey = workoutTypeCacheKey + ".tempoCeilUsed"
     private static let workoutTypeReadyKey  = workoutTypeCacheKey + ".ready"  // true = 8주 스플릿 포함 재분류 완료
     private static let formCacheKey         = "mimo.formCache.v1"
     /// 캐시 버전과 무관하게 영속 — 대회 확정 ID는 여기에도 함께 저장해 버전 교체 후에도 baseline에서 제외 보장
@@ -1548,6 +1553,7 @@ class HealthKitManager {
         // 이번 재분류가 쓴 이지 상한 — 끝날 때 기록한다. 재분류 도중 엔진이 상한을 처음 저장하면 앞선 러닝은 상한 없이
         // 분류된 채 '완료'로 남아, 다시 열어도 9.01km가 롱런이었다(2026-11-29). 시작 시점 값을 기록해 다음 실행에서 비교한다.
         let capAtStart = WorkoutTypeClassifier.storedEasyCapHR ?? 0
+        let tempoCeilAtStart = Int(WorkoutTypeClassifier.storedTempoCeilPace ?? 0)
         let cutoff = Calendar.current.date(byAdding: .weekOfYear, value: -max(weeks, 8), to: Date()) ?? .distantPast
         let dict = UserDefaults.standard.dictionary(forKey: Self.workoutTypeCacheKey) as? [String: String] ?? [:]
 
@@ -1588,6 +1594,7 @@ class HealthKitManager {
             if forceReclassify {
                 UserDefaults.standard.set(true, forKey: Self.workoutTypeReadyKey)
                 UserDefaults.standard.set(capAtStart, forKey: Self.workoutTypeCapUsedKey)
+                UserDefaults.standard.set(tempoCeilAtStart, forKey: Self.workoutTypeTempoCeilUsedKey)
                 isWorkoutTypeReclassifying = false
             }
             return
@@ -1719,6 +1726,7 @@ class HealthKitManager {
         if forceReclassify {
             UserDefaults.standard.set(true, forKey: Self.workoutTypeReadyKey)
             UserDefaults.standard.set(capAtStart, forKey: Self.workoutTypeCapUsedKey)
+                UserDefaults.standard.set(tempoCeilAtStart, forKey: Self.workoutTypeTempoCeilUsedKey)
             isWorkoutTypeReclassifying = false
         }
     }

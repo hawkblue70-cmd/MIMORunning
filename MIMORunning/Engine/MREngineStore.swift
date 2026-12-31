@@ -839,6 +839,15 @@ final class MREngineStore: ObservableObject {
                                 heat: heat, asOf: now, anchorPool: anchorPool)
         thresholdTrend = mrThresholdTrend(runs: fetched, restingHRSamples: rhr,
                                           dateOfBirth: dob, sex: sex, heat: heat, now: now)
+        // 러닝 유형 분류(템포 판정)가 본인 역치 기준 템포 띠를 쓰게 저장 — 5초 넘게 바뀌면(처음 저장 포함) 다시 분류한다(2026-12-31)
+        if let thr = thresholdTrend?.current.paceSecPerKm, thr > 0 {
+            let ceil = Int((thr + MRTempoEfficiency.bandHiSec).rounded())
+            let old = WorkoutTypeClassifier.storedTempoCeilPace
+            UserDefaults.standard.set(ceil, forKey: WorkoutTypeClassifier.tempoCeilKey)
+            if old == nil || abs((old ?? 0) - Double(ceil)) >= 5 {
+                UserDefaults.standard.set(false, forKey: HealthKitManager.workoutTypeCacheKey + ".ready")
+            }
+        }
         let firstRun = fetched.map(\.start).min()
         restingHRTrend = mrRestingHRTrend(samples: rhr,
                                           runs: fetched.compactMap { r in r.distanceKm.map { (r.start, $0) } },

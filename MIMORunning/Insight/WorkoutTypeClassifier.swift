@@ -358,9 +358,22 @@ struct WorkoutTypeClassifier {
         return s.mainPace < med * 0.98
     }
 
-    private static func isTempo(activity: Activity, base: Baseline, splits: [SplitData]) -> Bool {
+    /// 템포 페이스 상한(초/km) — 본인 역치 페이스 + 템포 띠 폭(`MRTempoEfficiency.bandHiSec`, 성장 탭 템포 띠와 같은 값).
+    /// 엔진이 계산해 저장한다. 없으면 nil(역치를 추정할 수 없는 사용자).
+    static let tempoCeilKey = "mimo.tempoCeilPace.v1"
+    static var storedTempoCeilPace: Double? {
+        let v = UserDefaults.standard.integer(forKey: tempoCeilKey)
+        return v > 0 ? Double(v) : nil
+    }
+
+    /// 역치 페이스를 알면 평균 페이스가 템포 띠(역치 + 25초/km) 안이거나 더 빠를 때만 템포런 — '평소보다 2% 빠름'만으로는
+    /// 자주 뛰는 페이스(6'13", 계획 템포 5'17")가 심박 높은 날 템포런이 됐다(2026-12-31 10.15km, 4주 17회 중 4회가 템포런).
+    /// 역치를 모르면 지금처럼 평소 대비 2%만 본다.
+    static func isTempo(activity: Activity, base: Baseline, splits: [SplitData],
+                        tempoCeil: Double? = storedTempoCeilPace) -> Bool {
         guard activity.distance >= 4000, let pace = base.todayPace, let med = base.pace else { return false }
         guard pace < med * 0.98 else { return false }
+        if let ceil = tempoCeil, pace > ceil { return false }
 
         let full = splits.filter { $0.distanceM >= 900 }
         guard full.count >= 3 else { return false }  // 스플릿 부족 → 일반 러닝으로 폴백
@@ -522,7 +535,9 @@ struct WorkoutTypeClassifier {
         // 7. 템포런
         if activity.distance >= 4000, let pace = myPace, let m = med {
             let thr = m * 0.98
-            if pace < thr {
+            if pace < thr, let ceil = storedTempoCeilPace, pace > ceil {
+                notes.append("템포탈락: \(pf(pace)) > 템포 상한\(pf(ceil))(역치+\(Int(MRTempoEfficiency.bandHiSec))초)")
+            } else if pace < thr {
                 if full.count >= 3 {
                     let c = cv(full.map(\.paceSecPerKm))
                     if c <= 7 {

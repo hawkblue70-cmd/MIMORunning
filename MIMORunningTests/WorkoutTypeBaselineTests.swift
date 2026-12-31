@@ -245,4 +245,22 @@ final class WorkoutTypeBaselineTests: XCTestCase {
         // 상한 130이면 본 구간이 상한 위 — 템포
         XCTAssertTrue(WorkoutTypeClassifier.isStructuredTempo(splits: splits, base: base, easyCap: 130))
     }
+
+    // MARK: - 템포 상한(역치 기준 템포 띠) (2026-12-31)
+
+    /// 2026-12-31 10.15km 6'13" — 평소(6'25")보다 2% 넘게 빠르고 고르지만 역치(5'27") + 25초 = 5'52"보다 느리면 템포가 아니다.
+    func testTempoNeedsPaceInsideThresholdBand() {
+        let hist = (1...6).map { run(daysAgo: $0 * 3, km: 8, pace: 385) }
+        let today = run(daysAgo: 0, km: 10, pace: 373)
+        let splits = flatSplits(count: 10, pace: 373)
+        let base = WorkoutTypeClassifier.Baseline(activity: today, recentRuns: hist, typeOf: nil, heat: nil)
+        // 역치를 모르면 지금처럼 평소 대비 2%만 — 템포
+        XCTAssertTrue(WorkoutTypeClassifier.isTempo(activity: today, base: base, splits: splits, tempoCeil: nil))
+        // 상한 5'52"(352초)보다 느림 — 템포 아님
+        XCTAssertFalse(WorkoutTypeClassifier.isTempo(activity: today, base: base, splits: splits, tempoCeil: 352))
+        // 띠 안(5'45")이면 템포
+        let fast = run(daysAgo: 0, km: 10, pace: 345)
+        let fastBase = WorkoutTypeClassifier.Baseline(activity: fast, recentRuns: hist, typeOf: nil, heat: nil)
+        XCTAssertTrue(WorkoutTypeClassifier.isTempo(activity: fast, base: fastBase, splits: flatSplits(count: 10, pace: 345), tempoCeil: 352))
+    }
 }
