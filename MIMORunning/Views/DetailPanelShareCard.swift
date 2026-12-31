@@ -53,7 +53,7 @@ struct RouteCardPalette {
 
 /// 경로 카드 모양 — 둘 다 지도가 카드를 꽉 채우고 글자를 그 위에 얹는다. 늘 다크.
 /// 경로 1: 카드 전체가 지도, 오른쪽 아래에 스탬프 "요약 그리드"(대), 왼쪽 아래에 종류·날짜.
-/// 경로 2: 카드 전체가 지도, 왼쪽 아래에 지역·종류·거리·날짜와 지표 2열 3행(애플 요약식)을 얹는다.
+/// 경로 2: 카드 전체가 지도, 왼쪽 아래에 지역·종류·거리·날짜와 지표 3열 3행(애플 요약식)을 얹는다.
 ///
 /// 둥근 패널 안에 지도를 넣던 옛 카드는 삭제했다(2026-09-17). 그 레이아웃(`panelLayout`)은
 /// 심박·고도 같은 **차트 패널** 카드가 계속 쓴다 — 축과 라벨이 있어 풀블리드로는 잘린다.
@@ -395,17 +395,17 @@ struct DetailPanelShareCard: View {
         }
     }
 
-    /// 경로 2 지표 묶음(상자 없음, 지도 위) — 2열 3행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
+    /// 경로 2 지표 묶음(상자 없음, 지도 위) — 3열 3행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
     private var mapHeroMetricBox: some View {
         let items = mapHeroMetricItems
-        let rows = stride(from: 0, to: items.count, by: 2).map { Array(items[$0..<min($0 + 2, items.count)]) }
+        let rows = stride(from: 0, to: items.count, by: 3).map { Array(items[$0..<min($0 + 3, items.count)]) }
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 8) {
                     ForEach(row) { item in
                         mapHeroMetricCell(item).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if row.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                    ForEach(0..<(3 - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                 }
             }
         }
@@ -485,19 +485,18 @@ struct DetailPanelShareCard: View {
         return "\(dateFmt.string(from: start)) \(timeFmt.string(from: start))~\(endText)"
     }
 
-    /// 지도 패널 아래 격자 — 거리는 위 히어로에 있으니 빼고, 3열 2행 여섯 칸.
-    /// 순서는 누구나 읽는 것부터: 시간·페이스·심박·케이던스·칼로리·고도, 그 뒤 파워·폼(있으면 밀려 들어온다).
+    /// 경로 2 지표 — 애플 피트니스 요약의 항목을 같은 순서로(2026-12-31 사용자), 3열 3행.
+    /// 시간·거리·칼로리 / 고도·파워·케이던스 / 페이스·심박. 없는 지표는 빠지고 뒤가 당겨진다.
+    /// 총 칼로리(활동 + 기초대사)는 앱이 기초대사 에너지를 읽지 않아 없다.
     private var mapHeroMetricItems: [RunMetricItem] {
-        let priority: [RunMetricKind] = [.time, .pace, .heartRate, .cadence, .calories, .elevation,
-                                         .power, .form, .cardio]
-        func rank(_ k: RunMetricKind) -> Int { priority.firstIndex(of: k) ?? priority.count }
+        let order: [RunMetricKind] = [.time, .distance, .calories, .elevation, .power, .cadence, .pace, .heartRate]
         let all = RunMetricItem.list(activity: activity, detail: detail, age: age, isMale: isMale)
-            .filter { $0.kind != .distance }
-        return Array(all.enumerated()
-            .sorted { (rank($0.element.kind), $0.offset) < (rank($1.element.kind), $1.offset) }
-            .map(\.element)
-            .prefix(6)
-            .map { $0.recolored($0.kind.shareColor(isLight: pal.isLight, textPrimary: pal.textPrimary)) })
+        return order.compactMap { kind in all.first { $0.kind == kind } }.map { item in
+            // 거리 값은 애플 요약처럼 파랑 — 흰색이면 라벨과 구분되지 않는다
+            item.kind == .distance
+                ? item.recolored(Color(hex: "4FC3F7"))
+                : item.recolored(item.kind.shareColor(isLight: pal.isLight, textPrimary: pal.textPrimary))
+        }
     }
 
     /// 차트 패널(심박·고도·케이던스 …) — 축과 라벨이 있어 둥근 패널 안에 그린다.
@@ -812,7 +811,11 @@ struct DetailPanelShareCardScreen: View {
                 }
             }
         }
-        .task { await renderCard() }
+        .task {
+            // 러닝 상세에서 좌우로 넘겨 보고 있던 카드로 연다(경로 2를 보다 누르면 경로 2). 영상은 경로 1만.
+            if activePanel == .map, let picked = RouteCardSelection.style(for: activity.id) { routeStyle = picked }
+            await renderCard()
+        }
     }
 
     /// 카드 모양 — 경로 1 / 2. 바꾸면 그 모양의 스냅샷(없으면 새로 찍음)으로 다시 그린다.
@@ -1097,6 +1100,15 @@ enum RouteCardAssets {
     }
 }
 
+/// 러닝 상세 경로 패널에서 지금 보고 있는 카드 모양 — 경로 내보내기 화면이 그 카드로 열리게 잠깐 들고 있는다.
+/// 저장하지 않는다(앱을 다시 켜면 경로 1부터).
+@MainActor
+enum RouteCardSelection {
+    private static var styles: [UUID: RouteCardStyle] = [:]
+    static func style(for id: UUID) -> RouteCardStyle? { styles[id] }
+    static func set(_ style: RouteCardStyle, for id: UUID) { styles[id] = style }
+}
+
 // MARK: - Route stamp card preview (러닝 상세의 경로 표시)
 
 /// 러닝 상세의 "경로" 패널 — 경로 내보내기의 경로 1·경로 2 카드(4:5)를 **그대로** 보여준다(좌우로 넘김).
@@ -1143,6 +1155,8 @@ struct RouteStampCardPreview: View {
                 }
             }
         }
+        .onAppear { if let picked = RouteCardSelection.style(for: activity.id) { page = picked } }
+        .onChange(of: page) { _, new in RouteCardSelection.set(new, for: activity.id) }
         .task(id: isReady) {
             guard isReady else { return }
             // 보이는 카드(경로 1) 먼저, 그다음 경로 2 — 내보내기와 같은 지도 캐시
