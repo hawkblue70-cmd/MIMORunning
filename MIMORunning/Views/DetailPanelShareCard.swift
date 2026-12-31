@@ -216,17 +216,10 @@ struct DetailPanelShareCard: View {
             }
             .frame(width: Self.cardWidth, height: Self.mapHeroHeight)
 
-            // 지표는 상자 하나 안에 — 칸마다 상자를 두지 않고(셀 배경 투명) 격자를 통째로 감싼다. 3열 2행
-            // 배율 0.78: 값 15.6pt · 라벨 9.4pt — 애플 요약처럼 값이 라벨의 두 배 가까이 크다
-            RunMetricGrid(items: mapHeroMetricItems, style: mapHeroCellStyle,
-                          scale: 0.78, showsNote: false, columns: 3)
-                .padding(.horizontal, 6).padding(.vertical, 4)
-                .background {
-                    let r = RoundedRectangle(cornerRadius: 14)
-                    r.fill(pal.cellBackground)
-                        .overlay(r.stroke(pal.cellBorder, lineWidth: pal.isLight ? 0.5 : 0))
-                }
-                .padding(.horizontal, 14).padding(.top, 10)
+            // 지표 상자 — 애플 피트니스 요약과 같은 읽는 순서: 흰 라벨이 위, 지표 색 큰 값이 아래, 2열(2026-12-31 사용자).
+            // 값의 색은 지표 의미색(시간 노랑·페이스 청록·심박 빨강·칼로리 핑크·고도 초록) — 라벨은 색을 쓰지 않는다.
+            mapHeroMetricBox
+                .padding(.horizontal, 14).padding(.top, 6)
             Spacer(minLength: 0)
         }
     }
@@ -402,10 +395,49 @@ struct DetailPanelShareCard: View {
         }
     }
 
-    /// 지도형 격자 셀 — 같은 셀 컴포넌트, 배경·테두리만 없앤다(상자는 격자 바깥에 하나).
-    private var mapHeroCellStyle: RunMetricCellStyle {
-        RunMetricCellStyle(isLight: pal.isLight, textPrimary: pal.textPrimary,
-                           cellBackground: .clear, cellBorder: .clear)
+    /// 경로 2 지표 상자 — 2열 3행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
+    private var mapHeroMetricBox: some View {
+        let items = mapHeroMetricItems
+        let rows = stride(from: 0, to: items.count, by: 2).map { Array(items[$0..<min($0 + 2, items.count)]) }
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 8) {
+                    ForEach(row) { item in
+                        mapHeroMetricCell(item).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if row.count == 1 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            let r = RoundedRectangle(cornerRadius: 14)
+            r.fill(pal.cellBackground)
+                .overlay(r.stroke(pal.cellBorder, lineWidth: pal.isLight ? 0.5 : 0))
+        }
+    }
+
+    /// "147 bpm" → 숫자 "147" + 단위 "BPM". 단위가 없는 값(시간·페이스)은 숫자만.
+    private func mapHeroMetricCell(_ item: RunMetricItem) -> some View {
+        let parts = item.value.split(separator: " ", maxSplits: 1).map(String.init)
+        let number = parts.first ?? item.value
+        let unit = parts.count > 1 ? parts[1].uppercased() : nil
+        return VStack(alignment: .leading, spacing: -1) {
+            Text(item.label)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(pal.textPrimary.opacity(0.92))
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(number)
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                if let unit {
+                    Text(unit).font(.system(size: 9, weight: .semibold, design: .rounded))
+                }
+            }
+            .foregroundStyle(item.color)
+        }
+        .lineLimit(1).minimumScaleFactor(0.8)
     }
 
     private var distanceValue: String {
@@ -1071,7 +1103,7 @@ enum RouteCardAssets {
 
 // MARK: - Route stamp card preview (러닝 상세의 경로 표시)
 
-/// 러닝 상세의 "경로" 패널 — 경로 내보내기의 경로 1 카드(4:5)를 **그대로** 보여준다.
+/// 러닝 상세의 "경로" 패널 — 경로 내보내기의 경로 1·경로 2 카드(4:5)를 **그대로** 보여준다(좌우로 넘김).
 /// 같은 컴포넌트(DetailPanelShareCard)·같은 지도 캐시라 화면에서 본 모양이 내보내는 이미지·영상 끝 장면과 같다.
 /// 카드는 300×375pt 기준으로 그리고 화면 폭에 맞게 비율만 키운다(§5.8 — 크기별 레이아웃을 따로 만들지 않는다).
 struct RouteStampCardPreview: View {
@@ -1087,8 +1119,10 @@ struct RouteStampCardPreview: View {
     /// 화면용 종류 이름("롱런 · 빌드업" 등) — 없으면 detail의 종류 이름.
     var workoutTypeLabel: String? = nil
 
-    @State private var snapshot: UIImage?
+    @State private var snapshots: [RouteCardStyle: UIImage] = [:]
     @State private var placeName: String?
+    /// 지금 보이는 카드 — 좌우로 넘겨 경로 1 ↔ 경로 2(2026-12-31 사용자: 내보내기에서만 보이던 경로 2를 상세에서도)
+    @State private var page: RouteCardStyle = .stamp
 
     private let cardW = DetailPanelShareCard.cardWidth
     private let cardH = DetailPanelShareCard.cardHeight
@@ -1096,19 +1130,54 @@ struct RouteStampCardPreview: View {
     static let displayWidth: CGFloat = 260
 
     var body: some View {
+        VStack(spacing: 8) {
+            TabView(selection: $page) {
+                ForEach(RouteCardStyle.allCases) { style in
+                    card(style).tag(style)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(height: Self.displayWidth * cardH / cardW)
+            // 쪽 표시 — 지금 카드만 보라
+            HStack(spacing: 6) {
+                ForEach(RouteCardStyle.allCases) { style in
+                    Circle()
+                        .fill(style == page ? Theme.violet : Color.white.opacity(0.25))
+                        .frame(width: 6, height: 6)
+                }
+            }
+        }
+        .task(id: isReady) {
+            guard isReady else { return }
+            // 보이는 카드(경로 1) 먼저, 그다음 경로 2 — 내보내기와 같은 지도 캐시
+            for style in RouteCardStyle.allCases where snapshots[style] == nil {
+                if let cached = RouteCardAssets.loadCachedMapSnapshot(activityID: activity.id, style: style) {
+                    snapshots[style] = cached
+                } else if let img = await RouteCardAssets.makeMapSnapshot(style: style, activity: activity,
+                                                                          detail: detail, hrSamples: hrSamples) {
+                    snapshots[style] = img
+                    RouteCardAssets.saveMapSnapshotToCache(img, activityID: activity.id, style: style)
+                }
+                if placeName == nil { placeName = await RouteCardAssets.placeName(detail: detail) }
+            }
+        }
+    }
+
+    /// 내보내기와 같은 카드(DetailPanelShareCard)를 300×375pt로 그리고 비율만 맞춘다(§5.8).
+    private func card(_ style: RouteCardStyle) -> some View {
         GeometryReader { geo in
             let k = geo.size.width / cardW
             DetailPanelShareCard(
                 activity: activity, detail: detail,
                 activePanel: .map,
                 hrSamples: hrSamples, panelSeriesData: [],
-                mapSnapshot: snapshot,
+                mapSnapshot: snapshots[style],
                 dateText: RouteCardAssets.dateText(for: activity.date),
                 condition: condition,
                 age: age, isMale: isMale,
                 theme: .dark,
                 placeName: placeName,
-                routeStyle: .stamp,
+                routeStyle: style,
                 raceName: raceName,
                 workoutTypeLabel: workoutTypeLabel
             )
@@ -1121,18 +1190,5 @@ struct RouteStampCardPreview: View {
         // 화면 폭 가득이면 상세 화면에서 너무 크다 — 폭 260pt(≈카드 0.87배)로 가운데
         .frame(maxWidth: Self.displayWidth)
         .frame(maxWidth: .infinity)
-        .task(id: isReady) {
-            guard isReady else { return }
-            if snapshot == nil {
-                if let cached = RouteCardAssets.loadCachedMapSnapshot(activityID: activity.id, style: .stamp) {
-                    snapshot = cached
-                } else if let img = await RouteCardAssets.makeMapSnapshot(style: .stamp, activity: activity,
-                                                                          detail: detail, hrSamples: hrSamples) {
-                    snapshot = img
-                    RouteCardAssets.saveMapSnapshotToCache(img, activityID: activity.id, style: .stamp)
-                }
-            }
-            if placeName == nil { placeName = await RouteCardAssets.placeName(detail: detail) }
-        }
     }
 }
