@@ -424,11 +424,12 @@ struct DetailPanelShareCard: View {
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.white.opacity(0.92))
             HStack(alignment: .firstTextBaseline, spacing: 1) {
+                // 위 보라색 거리 숫자와 같은 글꼴 — 좁은 폭(condensed) heavy · 자간 좁힘, 단위는 bold · 자간 넓힘(2026-12-31 사용자)
                 Text(number)
-                    .font(.system(size: 16, weight: .bold))   // 둥근 글꼴 대신 각진 고딕(2026-12-31 사용자: 견고딕 느낌 → heavy는 과해 한 단계 낮춤)
+                    .font(.system(size: 17, weight: .heavy)).fontWidth(.condensed).tracking(-0.3)
                     .monospacedDigit()
                 if let unit {
-                    Text(unit).font(.system(size: 8.5, weight: .bold))
+                    Text(unit).font(.system(size: 8.5, weight: .bold)).tracking(0.6)
                 }
             }
             .foregroundStyle(item.color)
