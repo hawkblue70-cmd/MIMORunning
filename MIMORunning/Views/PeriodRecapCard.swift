@@ -326,7 +326,7 @@ struct RecapDistanceBars: View {
     var theme: ShareTheme = .dark
     var height: CGFloat = 50
 
-    private static let monthAbbr = ["", "J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"]
+    private static let monthAbbr = ["", "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 
     private var data: [(x: Int, km: Double)] {
         let cal = InsightEngine.weekCalendar
@@ -362,12 +362,16 @@ struct RecapDistanceBars: View {
         // 축 위 끝 = 가장 긴 날 + 5km(월) · 가장 많은 달 + 5%(연) — 막대가 위까지 차게(2026-10-28)
         .chartYScale(domain: 0...yTop(pts.map(\.km).max() ?? 0, isYear: isYear))
         .chartXAxis {
-            AxisMarks(values: isYear ? [1, 3, 5, 7, 9, 11] : [1, 7, 14, 21, 28]) { value in
-                AxisValueLabel {
+            // 연 = 막대마다 달 이름 3글자(JAN…DEC) — 홀수 달만 찍으면 어느 막대가 몇 월인지 세어야 했다(2026-12-31 사용자).
+            // 12개가 다 나오게 겹침 정리를 끄고 막대 가운데 아래에 놓는다. 좁아 8pt.
+            AxisMarks(values: isYear ? Array(1...12) : [1, 7, 14, 21, 28]) { value in
+                AxisValueLabel(anchor: isYear ? .top : .topLeading,
+                               collisionResolution: isYear ? .disabled : .automatic) {
                     let v = value.as(Int.self) ?? 0
                     Text(isYear ? (v > 0 && v < Self.monthAbbr.count ? Self.monthAbbr[v] : "") : "\(v)")
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: isYear ? 8 : 9, weight: .medium))
                         .foregroundStyle(p.axisLabel)
+                        .fixedSize()
                 }
             }
         }
