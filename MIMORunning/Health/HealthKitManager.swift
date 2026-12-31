@@ -415,7 +415,9 @@ class HealthKitManager {
             if !UserDefaults.standard.bool(forKey: Self.workoutTypeReadyKey) || capStale || ceilStale {
                 isWorkoutTypeReclassifying = true
                 workoutTypeBackfillTask?.cancel()
-                workoutTypeBackfillTask = Task { await self.backfillWorkoutTypes(weeks: 8, forceReclassify: true) }
+                // 상한이 바뀌어 다시 도는 것이면 확정된 러닝도 다시 본다 — 안 그러면 상한 없이 확정된 유형이 그대로 남는다
+                let stale = capStale || ceilStale
+                workoutTypeBackfillTask = Task { await self.backfillWorkoutTypes(weeks: 8, forceReclassify: true, reprocessConfirmed: stale) }
             }
             // "롱런 · 후반 페이스" 이전 러닝 1회 채우기 — 유형 백필은 버전이 오를 때만 돌므로 여기서 따로.
             // 디스크 상세 디코드라 첫 화면이 뜬 뒤로 미룬다. 이미 채웠으면 즉시 반환.
@@ -970,7 +972,7 @@ class HealthKitManager {
 
     // MARK: - Detail (on demand)
 
-    static let workoutTypeCacheKey  = "mimo.workoutTypeCache.v22"  // v22: 템포런은 평균 페이스가 본인 역치 기준 템포 띠(역치+25초) 안일 때만 → 전량 재분류 · v21: 구성 템포는 본 구간 심박이 이지 상한을 넘을 때만(이지런 안의 조금 빠른 구간 제외) → 전량 재분류 · v20: 디버그 판정(classifyWithTrace)도 플랜 인터벌을 구성 템포보다 먼저(디버그 빌드에서 인터벌이 템포런으로 저장됨) → 전량 재분류 · v19: 롱런·LSD는 그 주 가장 긴 러닝만(같은 주에 앞서 더 긴 러닝이 있으면 아님), LSD 12km 문턱 없앰 → 전량 재분류 · v18: 평균 심박 < 이지 상한(LT1)이면 이지런(12km↑ 롱런 거리는 LSD) → 전량 재분류 · v17: 몸 풀기→빠른 본 구간→마무리 구성이면 템포(MRStructuredSession) → 전량 재분류 · v16: 거리주 = 평소 페이스 이상으로 빠를 때만(1.10배 → 1.00배) → 전량 재분류 · v15: 빌드업에 본인 평소 페이스 기준(몸 풀기 출발 km 제외·끝 1/3이 평소보다 3%↑ 빠름) → 전량 재분류 · v14: 추세선 빌드업에 끝단계 1%↑ 조건(몸 풀기+평탄+스퍼트 제외) → 전량 재분류 · v13: 쉬운 강도 + 롱런 거리 → LSD(이지런보다 먼저 거리 확인) → 전량 재분류 · v12: 빌드업 3등분 고르게(2/2/4 → 3/2/3) → 전량 재분류 · v11: 빌드업 강화(양 끝 km 제외·단계 1.5%·추세 4%) → 전량 재분류 · v10: 이지런 심박 우선(존1~2 ≥65%면 페이스 무관) → 전량 재분류 · v9: 분류 기준선 평균→중앙값·기간 창·인터벌/대회/3km미만 제외 → 전량 재분류 (v8: RHR 중앙값 전환)
+    static let workoutTypeCacheKey  = "mimo.workoutTypeCache.v23"  // v23: v22 첫 실행 때 템포 상한이 저장되기 전에 확정된 유형을 다시(규칙은 v22와 같음) → 전량 재분류 · v22: 템포런은 평균 페이스가 본인 역치 기준 템포 띠(역치+25초) 안일 때만 → 전량 재분류 · v21: 구성 템포는 본 구간 심박이 이지 상한을 넘을 때만(이지런 안의 조금 빠른 구간 제외) → 전량 재분류 · v20: 디버그 판정(classifyWithTrace)도 플랜 인터벌을 구성 템포보다 먼저(디버그 빌드에서 인터벌이 템포런으로 저장됨) → 전량 재분류 · v19: 롱런·LSD는 그 주 가장 긴 러닝만(같은 주에 앞서 더 긴 러닝이 있으면 아님), LSD 12km 문턱 없앰 → 전량 재분류 · v18: 평균 심박 < 이지 상한(LT1)이면 이지런(12km↑ 롱런 거리는 LSD) → 전량 재분류 · v17: 몸 풀기→빠른 본 구간→마무리 구성이면 템포(MRStructuredSession) → 전량 재분류 · v16: 거리주 = 평소 페이스 이상으로 빠를 때만(1.10배 → 1.00배) → 전량 재분류 · v15: 빌드업에 본인 평소 페이스 기준(몸 풀기 출발 km 제외·끝 1/3이 평소보다 3%↑ 빠름) → 전량 재분류 · v14: 추세선 빌드업에 끝단계 1%↑ 조건(몸 풀기+평탄+스퍼트 제외) → 전량 재분류 · v13: 쉬운 강도 + 롱런 거리 → LSD(이지런보다 먼저 거리 확인) → 전량 재분류 · v12: 빌드업 3등분 고르게(2/2/4 → 3/2/3) → 전량 재분류 · v11: 빌드업 강화(양 끝 km 제외·단계 1.5%·추세 4%) → 전량 재분류 · v10: 이지런 심박 우선(존1~2 ≥65%면 페이스 무관) → 전량 재분류 · v9: 분류 기준선 평균→중앙값·기간 창·인터벌/대회/3km미만 제외 → 전량 재분류 (v8: RHR 중앙값 전환)
     /// 마지막 전량 재분류가 쓴 이지 상한(bpm, 없으면 0)
     private static let workoutTypeCapUsedKey = workoutTypeCacheKey + ".capUsed"
     private static let workoutTypeTempoCeilUsedKey = workoutTypeCacheKey + ".tempoCeilUsed"
@@ -1549,7 +1551,7 @@ class HealthKitManager {
     /// 8주 이내 러닝을 스플릿 포함으로 분류해 저장.
     /// - forceReclassify: true → hasSplits=false 잠정 분류도 재처리 (캐시 버전 교체 후 즉시 정확화)
     /// 배치당 10건, 최대 8배치(강제재분류 시), 배치 사이 5초 대기.
-    func backfillWorkoutTypes(weeks: Int = 4, forceReclassify: Bool = false) async {
+    func backfillWorkoutTypes(weeks: Int = 4, forceReclassify: Bool = false, reprocessConfirmed: Bool = false) async {
         // 이번 재분류가 쓴 이지 상한 — 끝날 때 기록한다. 재분류 도중 엔진이 상한을 처음 저장하면 앞선 러닝은 상한 없이
         // 분류된 채 '완료'로 남아, 다시 열어도 9.01km가 롱런이었다(2026-11-29). 시작 시점 값을 기록해 다음 실행에서 비교한다.
         let capAtStart = WorkoutTypeClassifier.storedEasyCapHR ?? 0
@@ -1562,7 +1564,10 @@ class HealthKitManager {
         if forceReclassify {
             // hasSplits=false(잠정) 및 nil 모두 대상.
             // 오래된 것부터 — 페이스 기준선이 과거 러닝의 유형(인터벌·대회 제외)을 참조하므로 먼저 확정돼 있어야 한다.
+            // 단, 상한(이지 상한·템포 상한)이 바뀌어 도는 재분류는 확정된 것도 전부 — 재분류 도중 엔진이 상한을 처음 저장하면
+            // 앞선 러닝은 상한 없이 확정돼, 다음 실행의 재분류가 '대상 0건'으로 끝났다(2026-12-31 12/31 10.15km 템포런 유지).
             toProcess = allRuns.filter { act in
+                if reprocessConfirmed { return true }
                 guard let raw = dict[act.id.uuidString] else { return true }
                 return parseWorkoutTypeEntry(raw)?.hasSplits == false
             }.sorted { $0.date < $1.date }
