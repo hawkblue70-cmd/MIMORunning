@@ -1683,6 +1683,11 @@ class HealthKitManager {
                 )
                 #endif
                 persistWorkoutType(type, splits: actSplits, for: act.id)
+                // 이미 메모리에 올라온 상세(러닝 직후 미리 읽어 둔 것 포함)의 유형도 같이 — 안 그러면 앱을 다시 켤 때까지 옛 유형
+                if !actSplits.isEmpty, var d = detailCache[act.id], d.workoutType != type {
+                    d.workoutType = type
+                    detailCache[act.id] = d
+                }
                 if !actSplits.isEmpty { noteSplits([act.id: actSplits]) }
                 if actSplits.isEmpty { provisionalCount += 1 } else { confirmedCount += 1 }
                 #if DEBUG
@@ -1985,6 +1990,15 @@ class HealthKitManager {
         if var cached = detailCache[activityID], cached.isComplete {
             logGridState(cached, activityID: activityID, tag: "메모리 캐시")
             if await repairZonesIfShort(&cached, activityID: activityID) { detailCache[activityID] = cached }
+            // 재분류(규칙 버전 교체)는 유형 캐시만 고친다 — 메모리 상세의 유형이 옛 값으로 남아 훈련일지는 '일반 러닝'인데
+            // 러닝 상세는 '템포런 · 템포 페이스가 잘 맞았습니다'였다(2026-12-31). 디스크 경로와 같은 규칙으로 맞춘다.
+            let wtDict = UserDefaults.standard.dictionary(forKey: Self.workoutTypeCacheKey) as? [String: String] ?? [:]
+            if let raw = wtDict[activityID.uuidString], let entry = parseWorkoutTypeEntry(raw), entry.hasSplits,
+               cached.workoutType != entry.type {
+                cached.workoutType = entry.type
+                detailCache[activityID] = cached
+                saveDetailToDisk(cached, id: activityID)
+            }
             return cached
         }
         if var disk = loadDetailFromDisk(activityID), disk.isComplete {
