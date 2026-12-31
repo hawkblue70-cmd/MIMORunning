@@ -67,6 +67,7 @@ struct MRArchiveDetailView: View {
                                     currentRaceLabels: ["5K", "10K", "하프", "풀"],
                                     hardRunStarts: engine.hardRunStarts.union(engine.intenseRuns.keys),
                                     pointRunTypes: engine.pointRunTypes,
+                                    runTypes: engine.runTypes,
                                     finishedRaceDate: snap.raceDate,
                                     onTapRun: manager.map { m in
                                         { run in

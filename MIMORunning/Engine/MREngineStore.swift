@@ -80,6 +80,9 @@ final class MREngineStore: ObservableObject {
     /// 앱 저장 유형이 포인트 유형(인터벌·템포·빌드업·거리주·대회)인 러닝의 시작 시각 → 유형. 최근 180일, 홈이 주입(`updatePointRunTypes`).
     /// 고강도 집합(15일)으로는 지난 주차의 포인트 완료와 대회 없을 때 번갈이를 못 본다.
     @Published private(set) var pointRunTypes: [Date: WorkoutType] = [:]
+    /// 앱 저장 유형 전부(이지런·롱런 포함) — 훈련일지 러닝 줄의 이름 표시용. 최근 180일, 홈이 주입(`updateRunTypes`).
+    /// 판정에는 쓰지 않는다(포인트 완료·번갈이는 `pointRunTypes`).
+    @Published private(set) var runTypes: [Date: WorkoutType] = [:]
 
     /// 본인 최근 인터벌 요약(최근 12주 인터벌 유형 최신 3건, 오래된 → 최근). 홈이 주입(`updateRecentIntervals`).
     @Published private(set) var recentIntervals: [MRIntervalHistory] = []
@@ -1654,6 +1657,12 @@ final class MREngineStore: ObservableObject {
         pointRunTypes = types
         guard case .ready = state else { return }
         todayCard = buildTodayCard(runs: runs, now: Date())
+    }
+
+    /// 홈이 러닝 유형 전부를 넣어 준다(표시용) — 계산은 다시 하지 않는다.
+    func updateRunTypes(_ types: [Date: WorkoutType]) {
+        guard types != runTypes else { return }
+        runTypes = types
     }
 
     /// 홈이 실제 강도 러닝(최근 84일)을 넣어 준다. 계획은 다음 재계산(나 탭)에서, 오늘 카드(리듬)는 바로.

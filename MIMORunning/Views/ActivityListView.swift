@@ -246,10 +246,15 @@ private struct ActivityListContent: View {
         let lookup = manager.workoutTypeLookup()
         let since180 = Calendar.current.date(byAdding: .day, value: -180, to: Date()) ?? .distantPast
         var pointTypes: [Date: WorkoutType] = [:]
+        // 유형 전부(이지런·롱런 포함) — 훈련일지 러닝 줄 이름 표시용(2026-12-31)
+        var allTypes: [Date: WorkoutType] = [:]
         for a in manager.activities where a.type == .running && a.date >= since180 {
-            if let t = lookup(a.id), MRPlanPoint.pointWorkoutTypes.contains(t) { pointTypes[a.date] = t }
+            guard let t = lookup(a.id) else { continue }
+            allTypes[a.date] = t
+            if MRPlanPoint.pointWorkoutTypes.contains(t) { pointTypes[a.date] = t }
         }
         engine.updatePointRunTypes(pointTypes)
+        engine.updateRunTypes(allTypes)
         // 본인 최근 인터벌(최근 12주 인터벌 유형 최신 3건) — 워치 구조화 운동 구간이 있는 것만. 디스크 상세 3건 이하만 읽는다.
         let since84 = Calendar.current.date(byAdding: .day, value: -84, to: Date()) ?? .distantPast
         let intervalRuns = manager.activities

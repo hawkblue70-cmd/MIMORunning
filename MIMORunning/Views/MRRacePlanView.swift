@@ -371,7 +371,7 @@ struct MRRacePlanCard: View {
                             currentRaceLabels: Set(engine.userInput.races.map { mrLabelFor(distanceM: $0.distanceM) }),
                             recoveryEffortNote: recoveryEffortNote,
                             hardRunStarts: engine.hardRunStarts,
-                            pointRunTypes: engine.pointRunTypes,
+                            pointRunTypes: engine.pointRunTypes, runTypes: engine.runTypes,
                             onTapRun: onTapRun)
                     .padding(.top, 12)
             }
@@ -415,6 +415,8 @@ struct MRWeekTable: View {
     /// 포인트 완료 판정 입력 — 엔진이 홈에서 받은 값(고강도 15일 · 포인트 유형 180일)
     var hardRunStarts: Set<Date> = []
     var pointRunTypes: [Date: WorkoutType] = [:]
+    /// 러닝 줄 이름 표시용 유형 전부(이지런·롱런 포함) — 판정에는 쓰지 않는다(2026-12-31 사용자: 이지런도 이름 표시)
+    var runTypes: [Date: WorkoutType] = [:]
     /// 끝난 계획(대회 기록의 "계획") — 대회일을 '오늘'로 보고 대회 주까지 모두 끝난 주로 센다.
     /// 예상 칸은 빼고, 행을 펼치면 그 주에 달린 러닝 목록을 보인다. nil이면 진행 중인 계획.
     var finishedRaceDate: Date? = nil
@@ -583,7 +585,7 @@ struct MRWeekTable: View {
                         .foregroundStyle(Color.yellow)
                     Text(r.paceSecPerKm.map { mrFormatPace($0) + "/km" } ?? "")
                         .foregroundStyle(.white.opacity(0.72))
-                    if let t = pointRunTypes[r.start] {
+                    if let t = pointRunTypes[r.start] ?? runTypes[r.start] {
                         Text(t.koreanLabel).foregroundStyle(.white.opacity(0.60))
                     }
                     if onTapRun != nil {

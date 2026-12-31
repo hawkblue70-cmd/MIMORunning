@@ -297,7 +297,7 @@ struct MRMonthlyPlanCard: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.white.opacity(0.92))
             MRWeekTable(weeks: [], runs: engine.runs, snapshotWeeks: weeks,
-                        hardRunStarts: engine.hardRunStarts, pointRunTypes: engine.pointRunTypes,
+                        hardRunStarts: engine.hardRunStarts, pointRunTypes: engine.pointRunTypes, runTypes: engine.runTypes,
                         onTapRun: onTapRun, showsProjection: false)
                 .id(month)
                 .padding(.top, 4)
@@ -380,7 +380,7 @@ struct MRMonthlyPlanCard: View {
 
                 // 대회 계획과 같은 주차표 — 수행 기호·실제 노랑·행 탭 → 러닝 목록 → 러닝 상세
                 MRWeekTable(weeks: [], runs: engine.runs, snapshotWeeks: tableWeeks(p),
-                            hardRunStarts: engine.hardRunStarts, pointRunTypes: engine.pointRunTypes,
+                            hardRunStarts: engine.hardRunStarts, pointRunTypes: engine.pointRunTypes, runTypes: engine.runTypes,
                             onTapRun: onTapRun, showsProjection: false)
                     .padding(.top, 4)
 
