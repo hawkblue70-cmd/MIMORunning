@@ -421,14 +421,14 @@ struct DetailPanelShareCard: View {
         let unit = parts.count > 1 ? parts[1].uppercased() : nil
         return VStack(alignment: .leading, spacing: -1) {
             Text(item.label)
-                .font(.system(size: 9, weight: .heavy))
+                .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.white.opacity(0.92))
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(number)
-                    .font(.system(size: 16, weight: .heavy))   // 둥근 글꼴 대신 각진 고딕·두껍게(견고딕 느낌, 2026-12-31 사용자)
+                    .font(.system(size: 16, weight: .bold))   // 둥근 글꼴 대신 각진 고딕(2026-12-31 사용자: 견고딕 느낌 → heavy는 과해 한 단계 낮춤)
                     .monospacedDigit()
                 if let unit {
-                    Text(unit).font(.system(size: 8.5, weight: .heavy))
+                    Text(unit).font(.system(size: 8.5, weight: .bold))
                 }
             }
             .foregroundStyle(item.color)
