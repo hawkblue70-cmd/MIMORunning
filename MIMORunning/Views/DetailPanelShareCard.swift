@@ -53,7 +53,7 @@ struct RouteCardPalette {
 
 /// 경로 카드 모양 — 둘 다 지도가 카드를 꽉 채우고 글자를 그 위에 얹는다. 늘 다크.
 /// 경로 1: 카드 전체가 지도, 오른쪽 아래에 스탬프 "요약 그리드"(대), 왼쪽 아래에 종류·날짜.
-/// 경로 2: 카드 전체가 지도, 왼쪽 아래에 지역·종류·거리·날짜와 지표 3열 3행(애플 요약식)을 얹는다.
+/// 경로 2: 카드 전체가 지도, 왼쪽 아래에 지역·종류·거리·날짜와 지표 4열 2행(애플 요약식)을 얹는다.
 ///
 /// 둥근 패널 안에 지도를 넣던 옛 카드는 삭제했다(2026-09-17). 그 레이아웃(`panelLayout`)은
 /// 심박·고도 같은 **차트 패널** 카드가 계속 쓴다 — 축과 라벨이 있어 풀블리드로는 잘린다.
@@ -395,17 +395,17 @@ struct DetailPanelShareCard: View {
         }
     }
 
-    /// 경로 2 지표 묶음(상자 없음, 지도 위) — 3열 3행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
+    /// 경로 2 지표 묶음(상자 없음, 지도 위) — 4열 2행. 한 칸 = 라벨(흰색 9pt) 위, 값(지표 색 16pt) + 작은 단위 아래.
     private var mapHeroMetricBox: some View {
         let items = mapHeroMetricItems
-        let rows = stride(from: 0, to: items.count, by: 3).map { Array(items[$0..<min($0 + 3, items.count)]) }
-        return VStack(alignment: .leading, spacing: 2) {
+        let rows = stride(from: 0, to: items.count, by: 4).map { Array(items[$0..<min($0 + 4, items.count)]) }
+        return VStack(alignment: .leading, spacing: 5) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: 4) {
                     ForEach(row) { item in
                         mapHeroMetricCell(item).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ForEach(0..<(3 - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+                    ForEach(0..<(4 - row.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                 }
             }
         }
@@ -421,19 +421,19 @@ struct DetailPanelShareCard: View {
         let unit = parts.count > 1 ? parts[1].uppercased() : nil
         return VStack(alignment: .leading, spacing: -1) {
             Text(item.label)
-                .font(.system(size: 9, weight: .medium))
+                .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.92))
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(number)
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
                     .monospacedDigit()
                 if let unit {
-                    Text(unit).font(.system(size: 9, weight: .semibold, design: .rounded))
+                    Text(unit).font(.system(size: 8.5, weight: .bold, design: .rounded))
                 }
             }
             .foregroundStyle(item.color)
         }
-        .lineLimit(1).minimumScaleFactor(0.8)
+        .lineLimit(1).minimumScaleFactor(0.7)
     }
 
     private var distanceValue: String {
@@ -485,8 +485,8 @@ struct DetailPanelShareCard: View {
         return "\(dateFmt.string(from: start)) \(timeFmt.string(from: start))~\(endText)"
     }
 
-    /// 경로 2 지표 — 애플 피트니스 요약의 항목을 같은 순서로(2026-12-31 사용자), 3열 3행.
-    /// 시간·거리·칼로리 / 고도·파워·케이던스 / 페이스·심박. 없는 지표는 빠지고 뒤가 당겨진다.
+    /// 경로 2 지표 — 애플 피트니스 요약의 항목을 같은 순서로(2026-12-31 사용자), 4열 2행.
+    /// 시간·거리·칼로리·고도 / 파워·케이던스·페이스·심박. 없는 지표는 빠지고 뒤가 당겨진다.
     /// 총 칼로리(활동 + 기초대사)는 앱이 기초대사 에너지를 읽지 않아 없다.
     private var mapHeroMetricItems: [RunMetricItem] {
         let order: [RunMetricKind] = [.time, .distance, .calories, .elevation, .power, .cadence, .pace, .heartRate]
