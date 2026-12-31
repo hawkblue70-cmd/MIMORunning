@@ -222,4 +222,27 @@ final class WorkoutTypeBaselineTests: XCTestCase {
         XCTAssertEqual(WorkoutTypeClassifier.classifyWithTrace(activity: today, history: hist, splits: splits,
                                                                intervalSegments: segs).type, .interval)
     }
+
+    // MARK: - 구성 템포 심박 조건 (2026-12-31)
+
+    /// 2026-12-22 8.90km — 6'34" 안팎 5km → 6'02"·6'17"·6'12" → 0.9km 6'31". 본 구간 심박 137(이지 상한 139 이하)이면 템포가 아니다.
+    func testStructuredTempoNeedsMainBlockAboveEasyCap() {
+        let hist = (1...6).map { run(daysAgo: $0 * 3, km: 8, pace: 385) }
+        let today = run(daysAgo: 0, km: 8.9, pace: 388)
+        let rows: [(Double, Double, Int)] = [(1000, 406, 125), (1000, 390, 132), (1000, 399, 132), (1000, 389, 133), (1000, 405, 135),
+                                             (1000, 362, 138), (1000, 377, 137), (1000, 372, 136), (900, 391, 137)]
+        let splits = rows.enumerated().map { i, r in
+            SplitData(id: i + 1, distanceM: r.0, duration: r.1 * r.0 / 1000, avgHeartRate: r.2,
+                      avgCadence: nil, avgPower: nil, avgGroundContactTime: nil,
+                      avgStrideLength: nil, avgVerticalOscillation: nil)
+        }
+        let base = WorkoutTypeClassifier.Baseline(activity: today, recentRuns: hist, typeOf: nil, heat: nil)
+        XCTAssertNotNil(MRStructuredSession.detect(splits))
+        // 상한을 모르면 지금처럼 페이스로만 — 템포
+        XCTAssertTrue(WorkoutTypeClassifier.isStructuredTempo(splits: splits, base: base, easyCap: nil))
+        // 본 구간 심박 137 ≤ 상한 139 — 템포 아님
+        XCTAssertFalse(WorkoutTypeClassifier.isStructuredTempo(splits: splits, base: base, easyCap: 139))
+        // 상한 130이면 본 구간이 상한 위 — 템포
+        XCTAssertTrue(WorkoutTypeClassifier.isStructuredTempo(splits: splits, base: base, easyCap: 130))
+    }
 }

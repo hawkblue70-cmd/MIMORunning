@@ -349,8 +349,12 @@ struct WorkoutTypeClassifier {
     /// Faster than baseline + CV ≤ 7% across splits (uniform effort) + ≥ 4 km
     /// 몸 풀기 → 빠른 본 구간 → 마무리(`MRStructuredSession`)이고 본 구간이 평소 페이스보다 2% 넘게 빠르면 템포런 —
     /// 평균 페이스·편차로만 보면 '일반 러닝'이 됐다(2026-11-11 몸 풀기 2km · 하프 대회 페이스 2km · 마무리 1km). 이지 판정보다 먼저.
-    static func isStructuredTempo(splits: [SplitData], base: Baseline) -> Bool {
+    /// 단, 본 구간 평균 심박이 이지 상한(LT1) 이하면 템포가 아니다 — 페이스 모양만 보면 이지런 안의 조금 빠른 3km
+    /// (6'34" → 6'02"·6'17"·6'12" → 6'31", 본 구간 심박 136~138·Zone 2 43분)가 템포런이 됐다(2026-12-22 8.90km).
+    /// 심박이나 상한을 모르면 지금처럼 페이스로만 본다.
+    static func isStructuredTempo(splits: [SplitData], base: Baseline, easyCap: Int? = storedEasyCapHR) -> Bool {
         guard let s = MRStructuredSession.detect(splits), let med = base.pace else { return false }
+        if let cap = easyCap, let hr = s.mainHR, hr <= cap { return false }
         return s.mainPace < med * 0.98
     }
 
