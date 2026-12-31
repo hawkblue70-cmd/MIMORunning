@@ -354,7 +354,7 @@ struct RecapDistanceBars: View {
         let pts = data
         let isYear = recap.isYear
         Chart(pts, id: \.x) { d in
-            BarMark(x: .value("날", d.x), y: .value("거리", d.km), width: .fixed(isYear ? 24 : 7))
+            BarMark(x: .value("날", d.x), y: .value("거리", d.km), width: .fixed(isYear ? 20 : 7))
                 .foregroundStyle(d.km > 0 ? p.monthlyBarColor.gradient : Color.clear.gradient)
                 .cornerRadius(2)
         }
@@ -363,15 +363,31 @@ struct RecapDistanceBars: View {
         .chartYScale(domain: 0...yTop(pts.map(\.km).max() ?? 0, isYear: isYear))
         .chartXAxis {
             // 연 = 막대마다 달 이름 3글자(JAN…DEC) — 홀수 달만 찍으면 어느 막대가 몇 월인지 세어야 했다(2026-12-31 사용자).
-            // 12개가 다 나오게 겹침 정리를 끄고 막대 가운데 아래에 놓는다. 좁아 8pt.
+            // 축 라벨은 눈금 오른쪽에서 시작해 막대 가운데에서 밀려 보였다 — 연 보기는 자리(높이)만 잡고
+            // 글자는 아래 chartOverlay가 막대 가운데에 놓는다.
             AxisMarks(values: isYear ? Array(1...12) : [1, 7, 14, 21, 28]) { value in
-                AxisValueLabel(anchor: isYear ? .top : .topLeading,
-                               collisionResolution: isYear ? .disabled : .automatic) {
+                AxisValueLabel(collisionResolution: isYear ? .disabled : .automatic) {
                     let v = value.as(Int.self) ?? 0
-                    Text(isYear ? (v > 0 && v < Self.monthAbbr.count ? Self.monthAbbr[v] : "") : "\(v)")
+                    Text(isYear ? "0" : "\(v)")
                         .font(.system(size: isYear ? 8 : 9, weight: .medium))
                         .foregroundStyle(p.axisLabel)
-                        .fixedSize()
+                        .opacity(isYear ? 0 : 1)
+                }
+            }
+        }
+        .chartOverlay { proxy in
+            GeometryReader { geo in
+                if isYear, let anchor = proxy.plotFrame {
+                    let plot = geo[anchor]
+                    ForEach(1...12, id: \.self) { m in
+                        if let x = proxy.position(forX: m) {
+                            Text(Self.monthAbbr[m])
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundStyle(p.axisLabel)
+                                .fixedSize()
+                                .position(x: plot.minX + x, y: plot.maxY + 9)
+                        }
+                    }
                 }
             }
         }
